@@ -2,7 +2,7 @@
 """Build the website's data file from the master workbook.
 
 Usage:
-  python3 tools/build_data.py "Service Times - Master Data.xlsx" site/data.enc.json
+  python3 tools/build_data.py "Service Times - Master Data.xlsx" docs/data.enc.json
   (password is read from the ST_PASSWORD environment variable, or asked for)
 
 Reads the master workbook, turns each tab into a normalised table (see schema.sql),
