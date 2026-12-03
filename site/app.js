@@ -1,0 +1,640 @@
+/* Service Times portal: encrypted static app. All numbers are calculated here from the
+   normalised tables in data.enc.json plus any entries typed on this device. */
+'use strict';
+(() => {
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => v == null || v === '' || isNaN(v) ? '—' : Math.round(v).toLocaleString('en-US');
+const fmtK = v => { const a = Math.abs(v); return a >= 1e6 ? (v/1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/,'') + 'M' : a >= 1e3 ? (v/1e3).toFixed(a < 1e4 ? 1 : 0).replace(/\.0$/,'') + 'k' : String(Math.round(v)); };
+const pct = v => isFinite(v) ? Math.round(v * 100) + '%' : '—';
+const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mLabel = k => k ? MN[+k.slice(5,7)-1] + ' ' + k.slice(2,4) : '—';
+const mShort = k => MN[+k.slice(5,7)-1];
+const addM = (k, n) => { let y = +k.slice(0,4), m = +k.slice(5,7) - 1 + n; y += Math.floor(m/12); m = ((m%12)+12)%12; return `${y}-${String(m+1).padStart(2,'0')}`; };
+const mRange = (a, b) => { const o = []; for (let k = a; k <= b; k = addM(k, 1)) o.push(k); return o; };
+const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker & charging card','Installation & small jobs','Cleaning & laundry'];
+const CAT_COLORS = {}; // assigned in fixed order on first use
+
+/* ---------------- crypto ---------------- */
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function deriveKey(pw, env) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:b64(env.salt), iterations:env.iter}, base, {name:'AES-GCM', length:256}, true, ['decrypt']);
+}
+async function decrypt(env, key) {
+  const buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(env.iv)}, key, b64(env.ct));
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+let ENV;
+async function loadEnv() { if (!ENV) { const r = await fetch('data.enc.json', {cache:'no-cache'}); ENV = await r.json(); } return ENV; }
+async function tryRemembered() {
+  const raw = store.get('st_key'); if (!raw) return false;
+  try {
+    const env = await loadEnv();
+    if (raw.salt !== env.salt) { store.del('st_key'); return false; }
+    const key = await crypto.subtle.importKey('raw', b64(raw.k), 'AES-GCM', false, ['decrypt']);
+    start(await decrypt(env, key)); return true;
+  } catch { store.del('st_key'); return false; }
+}
+$('#lockForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('#unlockBtn'), msg = $('#lockMsg');
+  btn.disabled = true; btn.textContent = 'Opening…'; msg.textContent = '';
+  try {
+    const env = await loadEnv();
+    const key = await deriveKey($('#pw').value, env);
+    const data = await decrypt(env, key);
+    if ($('#remember').checked) {
+      const k = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+      store.set('st_key', {salt:env.salt, k:btoa(String.fromCharCode(...k))});
+    }
+    $('#pw').value = '';
+    start(data);
+  } catch (err) {
+    msg.textContent = err && err.name === 'OperationError' ? 'Wrong password.' : 'Could not open the data file. Check your connection and try again.';
+    console.error(err);
+  } finally { btn.disabled = false; btn.textContent = 'Open'; }
+});
+$('#lockBtn').addEventListener('click', () => { store.del('st_key'); location.hash = ''; location.reload(); });
+
+/* ---------------- theme ---------------- */
+function applyTheme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+applyTheme(store.get('st_theme'));
+$('#themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const nx = cur === 'dark' ? 'light' : 'dark'; store.set('st_theme', nx); applyTheme(nx); render();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+
+/* ---------------- model ---------------- */
+let D, M; // D = raw data, M = derived model
+const S = { // UI state
+  dueThrough: store.get('st_due', null),
+  includeEmpty: store.get('st_incEmpty', false),
+  period: 'all',
+  units: {b:'all', status:'all', q:'', sort:'owed', dir:-1},
+  ledger: {q:'', month:'all', cat:'all', dir:'all', flagged:false, page:0, sort:'date', sdir:-1},
+};
+const entries = () => store.get('st_entries', []);
+const saveEntries = e => { store.set('st_entries', e); updateBadges(); };
+
+function feeFor(u) {
+  if (u.fee) return u.fee;
+  const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
+}
+function build() {
+  const cfg = D.config;
+  const ents = entries().map((e, i) => ({...e, id:'N' + (i+1), local:true, month:e.date.slice(0,7),
+    flags:'entered on this device, not yet in the cash book' + (e.warn ? '; ' + e.warn : '')}));
+  const tx = D.transactions.concat(ents);
+  const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
+  for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
+  for (const b of D.meter) if (units.has(b.unit)) units.get(b.unit).bills.push(b);
+  for (const s of D.stickers) if (units.has(s.unit)) units.get(s.unit).stickers.push(s);
+  const colour = new Map(D.colour.map(c => [c.unit, c]));
+  const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
+  const lastM = D.transactions.map(t => t.month).filter(Boolean).sort().pop();
+  const dueThrough = S.dueThrough && S.dueThrough <= addM(todayISO().slice(0,7), 1) ? S.dueThrough : lastM;
+
+  for (const u of units.values()) {
+    u.fee = feeFor(u);
+    u.vip = cfg.vipNoFee.includes(u.id) || /VIP/i.test(u.sold || '');
+    u.lived = u.inhabited === 'Yes' || u.inhabited === 'Likely';
+    u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
+    u.last = u.tx.filter(t => t.inc).map(t => t.date).filter(Boolean).sort().pop() || null;
+    // ---- service fee months
+    const start0 = cfg.serviceStart[u.building];
+    let startM = u.feeStart ? u.feeStart.slice(0,7) : null;
+    if (startM && start0 && startM < start0) startM = start0;
+    u.billable = !!(startM && u.fee && !u.vip && u.sold !== 'Admin floor' && (u.lived || S.includeEmpty));
+    const due = u.billable && startM <= dueThrough ? mRange(startM, dueThrough) : [];
+    const exp = m => Math.round(u.fee * (1 - (cfg.discounts[m] || 0)));
+    const st = {}; // month -> {status, by:[tx ids], exp}
+    for (const m of due) st[m] = {status:'due', exp:exp(m), by:[]};
+    const svc = u.tx.filter(t => t.cat === 'Service fee' && t.inc > 0).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    u.svcPaid = svc.reduce((a, t) => a + t.inc, 0);
+    u.doublePaid = [];
+    for (const t of svc) {
+      if (!t.months || !t.months.length) continue;
+      for (const m of t.months) {
+        if (!st[m]) st[m] = {status:'na', exp:u.fee ? exp(m) : 0, by:[]};
+        if (st[m].by.length) u.doublePaid.push({m, a:st[m].by[0], b:t.id});
+        st[m].status = 'paid'; st[m].by.push(t.id);
+      }
+    }
+    for (const t of svc) {  // payments with no months written: fill earliest unpaid months
+      if (t.months && t.months.length) continue;
+      let left = t.inc, used = 0;
+      for (const m of due) {
+        if (st[m].status !== 'due') continue;
+        if (used && left < st[m].exp * 0.5) break;
+        st[m].status = 'inferred'; st[m].by.push(t.id); left -= st[m].exp; used++;
+        if (left <= 0) break;
+      }
+      t._alloc = used;
+    }
+    u.svc = st; u.svcDue = due;
+    u.svcExpected = due.reduce((a, m) => a + st[m].exp, 0);
+    u.svcUnpaidMonths = due.filter(m => st[m].status === 'due');
+    u.svcOwed = u.svcUnpaidMonths.reduce((a, m) => a + st[m].exp, 0);
+    // ---- electricity
+    u.bills.sort((a, b) => a.month.localeCompare(b.month));
+    u.elecBilled = u.bills.filter(b => b.billable).reduce((a, b) => a + (b.bill || 0), 0);
+    u.elecPaid = u.tx.filter(t => t.cat === 'Electricity').reduce((a, t) => a + (t.inc || 0), 0);
+    u.elecBal = u.elecBilled - u.elecPaid;
+    u.elecUnsure = [];
+    if (u.tx.some(t => t.cat === 'Electricity' && !t.inc && !t.exp)) u.elecUnsure.push('an electricity payment in the cash book has no amount');
+    if (u.colour && u.colour.elecGreen.length && !u.elecPaid) u.elecUnsure.push('old colour sheet says ' + u.colour.elecGreen.map(mShort).join(', ') + ' paid, with no cash-book payment (paid before July?)');
+    u.kwh = u.bills.filter(b => b.billable).reduce((a, b) => a + (b.kwh || 0), 0);
+    u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal);
+    // ---- issues
+    const c = colour.get(u.id);
+    u.colour = c || null;
+    if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Colour sheet vs cash book', text:x}));
+    for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
+    for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
+    for (const x of u.elecUnsure) u.issues.push({kind:'Electricity balance uncertain', text:x});
+    for (const p of u.doublePaid) u.issues.push({kind:'Paid twice?', text:`${mLabel(p.m)} service fee appears in payments #${p.a} and #${p.b}`, bad:true});
+    for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${t.flags}`});
+    if (u.tx.some(t => t.inc) && u.sold === 'No') u.issues.push({kind:'Status', text:'Payments recorded but the sales list says not sold'});
+    if (u.lived && !u.phone && u.owed > 0) u.issues.push({kind:'Contact', text:'Owes money but has no phone number on file'});
+    if (u.lived && !u.bills.length && u.building === 'B') u.issues.push({kind:'Meter', text:'Lived in but no meter reading on file'});
+    if (u.notes) u.notes.split(';').map(x => x.trim()).filter(Boolean).forEach(x => /missing|fixed|future|check/i.test(x) && u.issues.push({kind:'Units sheet', text:x}));
+  }
+  // month aggregates
+  const byMonth = {};
+  for (const m of months) byMonth[m] = {inc:0, exp:0, incCat:{}, expCat:{}};
+  for (const t of tx) {
+    if (!t.month || !byMonth[t.month]) continue;
+    const o = byMonth[t.month];
+    if (t.inc) { o.inc += t.inc; o.incCat[t.cat] = (o.incCat[t.cat] || 0) + t.inc; }
+    if (t.exp) { o.exp += t.exp; o.expCat[t.cat] = (o.expCat[t.cat] || 0) + t.exp; }
+  }
+  M = {tx, units, months, lastM, dueThrough, byMonth, unitList:[...units.values()]};
+  M.issueCount = countIssues();
+}
+function countIssues() {
+  let n = D.feeChecks.length + D.meter.filter(b => b.flags).length + D.colour.filter(c => c.check).length;
+  n += M.unitList.reduce((a, u) => a + u.doublePaid.length, 0);
+  n += M.tx.filter(t => t.flags && !t.local).length;
+  return n;
+}
+
+/* ---------------- charts ---------------- */
+const charts = [];
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function killCharts() { while (charts.length) charts.pop().destroy(); }
+function chartBase(opts = {}) {
+  const txt = css('--text-2'), grid = css('--grid');
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif'; Chart.defaults.font.size = 12; Chart.defaults.color = txt;
+  return {
+    responsive:true, maintainAspectRatio:false, animation:matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration:250},
+    interaction:{mode:opts.horizontal ? 'nearest' : 'index', intersect:false, axis:opts.horizontal ? 'y' : 'x'},
+    indexAxis:opts.horizontal ? 'y' : 'x',
+    plugins:{
+      legend:{display:!!opts.legend, position:'top', align:'start', labels:{boxWidth:10, boxHeight:10, useBorderRadius:true, borderRadius:3, padding:14}},
+      tooltip:{backgroundColor:css('--surface'), titleColor:css('--text'), bodyColor:css('--text'), borderColor:css('--line-2'), borderWidth:1, padding:10, boxPadding:4, usePointStyle:true,
+        callbacks:{label:c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${opts.unit === 'kWh' ? fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' kWh' : fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' IQD'}`}},
+    },
+    scales:{
+      x:{stacked:!!opts.stacked, grid:{display:!!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:6, callback:v => fmtK(v)} : {padding:6}, beginAtZero:true},
+      y:{stacked:!!opts.stacked, grid:{display:!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:8} : {padding:8, callback:v => fmtK(v)}, beginAtZero:true},
+    },
+    onClick:opts.onClick,
+  };
+}
+function mkChart(el, type, data, opts) { const c = new Chart(el, {type, data, options:chartBase(opts)}); charts.push(c); return c; }
+const bar = (label, data, color, extra = {}) => ({label, data, backgroundColor:color, borderColor:css('--surface'), borderWidth:extra.stacked ? {top:2} : 0, borderRadius:extra.stacked ? 0 : 4, borderSkipped:'start', maxBarThickness:extra.thick || 34, categoryPercentage:.7, barPercentage:.9, ...extra});
+
+/* ---------------- router ---------------- */
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, issues, settings};
+function render() {
+  if (!D) return;
+  const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
+  const fn = routes[r] || dashboard;
+  killCharts();
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (r === 'unit' ? 'units' : r)));
+  const v = $('#view');
+  v.innerHTML = '';
+  fn(v, arg && decodeURIComponent(arg));
+}
+window.addEventListener('hashchange', () => { render(); $('#view').focus({preventScroll:true}); window.scrollTo(0, 0); });
+function start(data) {
+  D = data;
+  $('#lock').hidden = true; $('#app').hidden = false;
+  $('#builtAt').textContent = 'Data built ' + D.config.built;
+  build(); updateBadges(); render();
+}
+function updateBadges() {
+  const n = entries().length, b = $('#pendingBadge');
+  b.hidden = !n; b.textContent = n;
+  if (M) { const ib = $('#issuesBadge'); ib.hidden = !M.issueCount; ib.textContent = M.issueCount > 999 ? '999+' : M.issueCount; }
+}
+function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content; };
+function seg(opts, cur, onPick) {
+  const el = document.createElement('div'); el.className = 'seg'; el.setAttribute('role', 'group');
+  for (const [v, l] of opts) { const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.className = v === cur ? 'on' : ''; b.setAttribute('aria-pressed', v === cur); b.onclick = () => onPick(v); el.append(b); }
+  return el;
+}
+function dueSelect() {
+  const sel = document.createElement('select'); sel.title = 'Count fees owed up to this month';
+  const opts = mRange('2026-08', addM(todayISO().slice(0,7), 1));
+  sel.innerHTML = opts.map(m => `<option value="${m}" ${m === M.dueThrough ? 'selected' : ''}>Owed up to ${mLabel(m)}</option>`).join('');
+  sel.onchange = () => { S.dueThrough = sel.value; store.set('st_due', sel.value); build(); updateBadges(); render(); };
+  return sel;
+}
+
+/* ---------------- dashboard ---------------- */
+function dashboard(v) {
+  const months = M.months.filter(m => m >= '2026-07');
+  const per = S.period === 'all' ? months : [S.period];
+  const sum = (f) => per.reduce((a, m) => a + (M.byMonth[m] ? f(M.byMonth[m]) : 0), 0);
+  const inc = sum(o => o.inc - (o.incCat['Monthly carry-over'] || 0) - (o.incCat['Head office transfer'] || 0));
+  const exp = sum(o => o.exp);
+  const billable = M.unitList.filter(u => u.billable);
+  const dueMonths = billable.reduce((a, u) => a + u.svcDue.length, 0);
+  const paidMonths = billable.reduce((a, u) => a + u.svcDue.filter(m => u.svc[m].status !== 'due').length, 0);
+  const svcOwed = billable.reduce((a, u) => a + u.svcOwed, 0);
+  const elecOwed = M.unitList.reduce((a, u) => a + Math.max(0, u.elecBal), 0);
+  const elecOwers = M.unitList.filter(u => u.elecBal > 0).length;
+  const elecSure = M.unitList.filter(u => u.elecBal > 0 && !u.elecUnsure.length).reduce((a, u) => a + u.elecBal, 0);
+  const lived = M.unitList.filter(u => u.lived).length, sold = M.unitList.filter(u => u.sold === 'Yes' || /VIP/.test(u.sold || '')).length;
+  const rate = dueMonths ? paidMonths / dueMonths : NaN;
+
+  v.append(h(`<div class="head"><div><h1>Dashboard</h1><p>Cash book Jul–Nov 2026, meter bills, and fee rules. Income excludes the carry-over and head-office transfers.</p></div><div class="toolbar" id="tb"></div></div>`));
+  const tb = $('#tb', v);
+  tb.append(seg([['all','All months'], ...months.map(m => [m, mShort(m)])], S.period, p => { S.period = p; render(); }), dueSelect());
+  v.append(h(`<div class="grid kpis">
+    <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} IQD</div></div>
+    <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} IQD</div></div>
+    <div class="card kpi"><div class="label">Net</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>IQD</small></div><div class="sub">${inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent'}</div></div>
+    <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${paidMonths} of ${dueMonths} apartment-months paid, to ${mLabel(M.dueThrough)}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${billable.filter(u => u.svcOwed > 0).length} apartments · after Aug/Sep/Oct discounts</div></a>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${elecOwers} apartments. ${fmtK(elecSure)} of it is certain; the rest has payments with no amount or paid before July</div></a>
+    <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">of ${sold} sold, ${M.unitList.length} in B and C</div></div>
+  </div>`));
+
+  const g = h(`<div class="grid cols-2">
+    <div class="card"><div class="card-head"><h2>Income and expenses by month</h2></div><div class="chart-box"><canvas id="c1" role="img" aria-label="Income and expenses by month"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Service fees owed by month</h2></div><p class="note">Unpaid apartment-months at the table fee after discounts. Click a bar to see who owes.</p><div class="chart-box" style="height:232px"><canvas id="c2" role="img" aria-label="Unpaid service fees by month and building"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Income by category</h2><span class="faint small">${S.period === 'all' ? 'Jul–Nov' : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c3" role="img" aria-label="Income by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Expenses by category</h2><span class="faint small">${S.period === 'all' ? 'Jul–Nov' : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c4" role="img" aria-label="Expenses by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>LPG gas sales</h2></div><p class="note">Income from LPG and gas cards in the cash book.</p><div class="chart-box" style="height:220px"><canvas id="c5" role="img" aria-label="LPG income by month"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Electricity used (kWh billed)</h2></div><p class="note">From meter readings. Building C readings start in October. Flagged readings are left out.</p><div class="chart-box" style="height:220px"><canvas id="c6" role="img" aria-label="Electricity kWh billed by month and building"></canvas></div></div>
+  </div>`);
+  v.append(g);
+  const c1 = css('--s1'), c2 = css('--s2'), c3 = css('--s3');
+  mkChart($('#c1', v), 'bar', {labels:months.map(mShort), datasets:[
+    bar('Income', months.map(m => M.byMonth[m].inc - (M.byMonth[m].incCat['Monthly carry-over']||0) - (M.byMonth[m].incCat['Head office transfer']||0)), c1),
+    bar('Expenses', months.map(m => M.byMonth[m].exp), c2)]}, {legend:true});
+  // owed by month
+  const dm = mRange('2026-08', M.dueThrough);
+  const owedBy = b => dm.map(m => M.unitList.filter(u => u.building === b && u.svc[m] && u.svc[m].status === 'due').reduce((a, u) => a + u.svc[m].exp, 0));
+  mkChart($('#c2', v), 'bar', {labels:dm.map(mShort), datasets:[bar('Building B', owedBy('B'), c1, {stacked:true}), bar('Building C', owedBy('C'), c3, {stacked:true})]},
+    {legend:true, stacked:true, onClick:(e, el) => { if (el.length) { S.units.status = 'svc'; location.hash = '#/units'; } }});
+  const catAgg = key => { const o = {}; for (const m of per) for (const [k, val] of Object.entries(M.byMonth[m]?.[key] || {})) if (!/carry-over|Head office/.test(k)) o[k] = (o[k] || 0) + val; return Object.entries(o).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+  const ic = catAgg('incCat'), ec = catAgg('expCat');
+  mkChart($('#c3', v), 'bar', {labels:ic.map(x => x[0]), datasets:[bar('', ic.map(x => x[1]), c1, {thick:22})]}, {horizontal:true});
+  mkChart($('#c4', v), 'bar', {labels:ec.map(x => x[0]), datasets:[bar('', ec.map(x => x[1]), c2, {thick:22})]}, {horizontal:true});
+  mkChart($('#c5', v), 'bar', {labels:months.map(mShort), datasets:[bar('LPG', months.map(m => M.byMonth[m].incCat['LPG gas & gas card'] || 0), c1)]}, {});
+  const km = [...new Set(D.meter.map(b => b.month))].sort();
+  const kwh = b => km.map(m => D.meter.filter(x => x.month === m && x.billable && x.unit[0] === b).reduce((a, x) => a + (x.kwh || 0), 0) || null);
+  mkChart($('#c6', v), 'line', {labels:km.map(mShort), datasets:[
+    {label:'Building B', data:kwh('B'), borderColor:c1, backgroundColor:c1, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25},
+    {label:'Building C', data:kwh('C'), borderColor:c3, backgroundColor:c3, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25, spanGaps:false}]}, {legend:true, unit:'kWh'});
+
+  // top debtors
+  const top = M.unitList.filter(u => u.owed > 0).sort((a, b) => b.owed - a.owed).slice(0, 8);
+  v.append(h(`<div class="grid cols-2" style="margin-top:14px">
+    <div class="card flush"><h2>Largest balances</h2><div class="tbl-wrap"><table><thead><tr><th>Apartment</th><th>Resident</th><th class="n">Service</th><th class="n">Electricity</th></tr></thead><tbody>
+    ${top.map(u => `<tr class="click" data-u="${u.id}"><td><a href="#/unit/${u.id}">${u.id}</a></td><td class="rtl">${esc(u.resident || '—')}</td><td class="n">${u.svcOwed ? fmt(u.svcOwed) : '—'}</td><td class="n">${u.elecBal > 0 ? fmt(u.elecBal) : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div class="card"><h2>Needs attention</h2>
+      <div class="msgs">
+        <a class="msg bad" href="#/issues">${D.feeChecks.filter(f => f.diff > 0).length} service amounts are higher than the fee table</a>
+        ${(n => n ? `<a class="msg bad" href="#/issues">${n} apartment-months look paid twice</a>` : '<div class="msg good">No service-fee month is paid twice</div>')(M.unitList.reduce((a, u) => a + u.doublePaid.length, 0))}
+        <a class="msg warn" href="#/issues">${D.meter.filter(b => !b.billable).length} meter bills held back (meter changed, missing or duplicate readings)</a>
+        <a class="msg warn" href="#/issues">${D.colour.filter(c => c.check).length} Building B apartments where the old colour sheet and the cash book disagree</a>
+        <a class="msg info" href="#/issues">${D.missing.filter(m => m.priority !== 'Info').length} items on the missing-data checklist</a>
+        ${entries().length ? `<a class="msg info" href="#/entry">${entries().length} new entries on this device are not yet exported to the cash book</a>` : ''}
+      </div></div>
+  </div>`));
+  $$('tr[data-u]', v).forEach(tr => tr.onclick = () => location.hash = '#/unit/' + tr.dataset.u);
+}
+
+/* ---------------- apartments list ---------------- */
+function unitsView(v) {
+  const st = S.units;
+  v.append(h(`<div class="head"><div><h1>Apartments</h1><p>Service fees owed are counted from each apartment's fee start, after the Aug/Sep/Oct discounts. Electricity owed is meter bills minus payments.</p></div><div class="toolbar" id="tb"></div></div>`));
+  const tb = $('#tb', v);
+  const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search apartment, name, phone'; q.className = 'search'; q.value = st.q; q.setAttribute('aria-label', 'Search apartments');
+  tb.append(q, seg([['all','All'],['B','B'],['C','C']], st.b, b => { st.b = b; render(); }));
+  const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Filter');
+  sel.innerHTML = [['all','Every apartment'],['lived','Lived in'],['owes','Owes money'],['svc','Owes service fee'],['elec','Owes electricity'],['issues','Has issues'],['empty','Sold, no sign of living'],['nophone','Lived in, no phone']].map(([a, b]) => `<option value="${a}" ${st.status === a ? 'selected' : ''}>${b}</option>`).join('');
+  sel.onchange = () => { st.status = sel.value; draw(); };
+  tb.append(sel, dueSelect());
+  const card = h(`<div class="card flush"><div class="tbl-wrap" id="tw"></div></div>`); v.append(card);
+  const cols = [['id','Apt'],['floor','Floor','n'],['size','m²','n'],['resident','Resident'],['inhabited','Status'],['svcOwed','Service owed','n'],['elecBal','Electricity balance','n'],['paidTotal','Paid Jul–Nov','n'],['last','Last payment'],['issues','Issues','n']];
+  function rowsF() {
+    const s = st.q.trim().toLowerCase();
+    return M.unitList.filter(u => {
+      if (u.sold === 'Admin floor') return false;
+      if (st.b !== 'all' && u.building !== st.b) return false;
+      if (s && ![u.id, u.resident, u.phone].some(x => x && String(x).toLowerCase().includes(s))) return false;
+      switch (st.status) {
+        case 'lived': return u.lived; case 'owes': return u.owed > 0; case 'svc': return u.svcOwed > 0; case 'elec': return u.elecBal > 0;
+        case 'issues': return u.issues.length > 0; case 'empty': return u.sold === 'Yes' && !u.lived; case 'nophone': return u.lived && !u.phone;
+      }
+      return true;
+    });
+  }
+  function val(u, k) { if (k === 'issues') return u.issues.length; if (k === 'owed') return u.owed; if (k === 'id') return u.building + String(u.id.slice(1)).padStart(5, '0'); return u[k]; }
+  function draw() {
+    const list = rowsF().sort((a, b) => { const x = val(a, st.sort), y = val(b, st.sort); return (x == null) - (y == null) || (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
+    const tot = k => list.reduce((a, u) => a + Math.max(0, u[k] || 0), 0);
+    const status = u => u.vip ? '<span class="pill info">VIP</span>' : u.inhabited === 'Yes' ? '<span class="pill good">Lived in</span>' : u.inhabited === 'Likely' ? '<span class="pill warn">Likely</span>' : u.sold === 'Yes' ? '<span class="pill">Sold, empty?</span>' : '<span class="pill">Not sold</span>';
+    $('#tw', v).innerHTML = `<table><thead><tr>${cols.map(([k, l, c]) => `<th data-sort="${k}" class="${c || ''}" aria-sort="${st.sort === k ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${st.sort === k ? `<span class="arr">${st.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${list.map(u => `<tr class="click" data-u="${u.id}"><td><a href="#/unit/${u.id}"><b>${u.id}</b></a></td><td class="n">${u.floor ?? ''}</td><td class="n">${u.size ?? ''}</td>
+        <td class="rtl">${esc(u.resident || '')}${u.ownerTenant ? ` <span class="faint small">${u.ownerTenant}</span>` : ''}</td><td>${status(u)}</td>
+        <td class="n" style="${u.svcOwed > 0 ? 'color:var(--bad-text);font-weight:600' : ''}">${u.billable ? (u.svcOwed ? fmt(u.svcOwed) : '<span class="pill good">Paid</span>') : '<span class="faint">—</span>'}</td>
+        <td class="n" style="${u.elecBal > 0 ? 'color:var(--bad-text);font-weight:600' : u.elecBal < 0 ? 'color:var(--good-text)' : ''}">${u.bills.length || u.elecPaid ? (u.elecBal > 0 ? fmt(u.elecBal) : u.elecBal < 0 ? 'credit ' + fmt(-u.elecBal) : '0') + (u.elecUnsure.length ? ' <span class="pill warn" title="' + esc(u.elecUnsure.join('; ')) + '">?</span>' : '') : '<span class="faint">—</span>'}</td>
+        <td class="n">${u.paidTotal ? fmt(u.paidTotal) : ''}</td><td>${u.last || ''}</td><td class="n">${u.issues.length ? `<span class="pill warn">${u.issues.length}</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="10" class="empty">No apartments match.</td></tr>`}</tbody>
+      <tfoot><tr><td colspan="5">${list.length} apartments</td><td class="n">${fmt(tot('svcOwed'))}</td><td class="n">${fmt(tot('elecBal'))}</td><td class="n">${fmt(tot('paidTotal'))}</td><td colspan="2"></td></tr></tfoot></table>`;
+    $$('th[data-sort]', v).forEach(th => th.onclick = () => { const k = th.dataset.sort; if (st.sort === k) st.dir *= -1; else { st.sort = k; st.dir = ['id','floor','resident','last'].includes(k) ? 1 : -1; } draw(); });
+    $$('tr[data-u]', v).forEach(tr => tr.onclick = e => { if (e.target.tagName !== 'A') location.hash = '#/unit/' + tr.dataset.u; });
+  }
+  q.oninput = () => { st.q = q.value; draw(); };
+  draw();
+}
+
+/* ---------------- one apartment ---------------- */
+function unitView(v, id) {
+  const u = M.units.get((id || '').toUpperCase());
+  if (!u) { v.append(h(`<div class="empty">No apartment called ${esc(id)}. <a href="#/units">Back to the list</a></div>`)); return; }
+  const ids = M.unitList.filter(x => x.building === u.building && x.sold !== 'Admin floor').map(x => x.id);
+  const i = ids.indexOf(u.id);
+  v.append(h(`<div class="head"><div><a href="#/units" class="small">← Apartments</a><h1 style="margin-top:4px">${u.id} <span class="rtl" style="font-weight:500;color:var(--text-2)">${esc(u.resident || '')}</span></h1>
+    <p>Floor ${u.floor ?? '?'} · ${u.size ? u.size + ' m²' : 'size unknown'} · ${u.fee ? 'fee ' + fmt(u.fee) + ' IQD/month' : 'no fee set'}${u.vip ? ' · VIP, no service fee' : ''}</p></div>
+    <div class="toolbar">${i > 0 ? `<a class="btn sm" href="#/unit/${ids[i-1]}">← ${ids[i-1]}</a>` : ''}${i < ids.length - 1 ? `<a class="btn sm" href="#/unit/${ids[i+1]}">${ids[i+1]} →</a>` : ''}<a class="btn primary sm" href="#/entry/${u.id}">Record payment</a></div></div>`));
+  v.append(h(`<div class="grid kpis">
+    <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : ''}">${u.billable ? fmt(u.svcOwed) : '—'}<small>${u.billable ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? `${u.svcUnpaidMonths.length} unpaid of ${u.svcDue.length} months to ${mLabel(M.dueThrough)}` : u.vip ? 'VIP: no fee' : !u.lived ? 'Not counted: no sign anyone lives here' : 'No fee start date'}</div></div>
+    <div class="card kpi"><div class="label">Electricity balance</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${u.elecBal < 0 ? 'credit ' + fmt(-u.elecBal) : fmt(u.elecBal)}<small>IQD</small></div><div class="sub">billed ${fmt(u.elecBilled)} · paid ${fmt(u.elecPaid)}${u.elecUnsure.length ? '<br><span style="color:var(--warn-text)">Uncertain: ' + esc(u.elecUnsure.join('; ')) + '</span>' : ''}</div></div>
+    <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${u.tx.filter(t => t.inc).length} payments, last ${u.last || 'never'}</div></div>
+    <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${u.bills.length} meter readings</div></div>
+  </div>`));
+  const g = h(`<div class="grid cols-2">
+    <div class="card"><h2>Resident</h2><dl class="kv">
+      <dt>Name</dt><dd class="rtl">${esc(u.resident || '—')}</dd>
+      <dt>Phone</dt><dd>${u.phone ? `<a href="tel:+964${esc(String(u.phone).replace(/^0/, ''))}">${esc(u.phone)}</a>` : '—'}</dd>
+      <dt>Owner / tenant</dt><dd>${esc(u.ownerTenant || '—')}${u.single ? ' · single' : ''}</dd>
+      <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
+      <dt>Sold / handed over</dt><dd>${esc(u.sold || '—')}${u.handover ? ' · ' + u.handover : ''}</dd>
+      <dt>Lived in?</dt><dd>${esc(u.inhabited || '—')}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
+      <dt>Service fee from</dt><dd>${u.feeStart || '—'}</dd>
+      <dt>Car stickers</dt><dd>${u.stickers.length ? u.stickers.map(s => `${esc(s.plate || '')} ${esc(s.car || '')}`).join('<br>') : '—'}</dd>
+    </dl></div>
+    <div class="card"><h2>Issues to check <span class="faint">(${u.issues.length})</span></h2>${u.issues.length ? u.issues.map(x => `<div class="issue ${x.bad ? 'bad' : ''}"><b>${esc(x.kind)}:</b> ${esc(x.text)}</div>`).join('') : '<p class="muted">Nothing flagged.</p>'}</div>
+  </div>`);
+  v.append(g);
+  // service months
+  const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort();
+  if (sm.length) v.append(h(`<div class="card" style="margin-top:14px"><div class="card-head"><h2>Service fee by month</h2><span class="legend"><span><i style="background:var(--good)"></i>Paid</span><span><i style="background:var(--warn)"></i>Paid (month not written; assumed)</span><span><i style="background:var(--bad)"></i>Owed</span></span></div>
+    <div class="months">${sm.map(m => { const x = u.svc[m]; const cls = x.status === 'due' ? 'due' : x.status === 'na' ? 'na' : 'paid';
+      return `<div class="mon ${cls}" ${x.status === 'inferred' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${x.status === 'due' ? 'owed' : x.status === 'inferred' ? 'paid · assumed' : x.status === 'na' ? 'paid, before start' : 'paid'}${x.by.length > 1 ? ' · twice?' : ''}</i></div>`; }).join('')}</div></div>`));
+  // electricity
+  if (u.bills.length) {
+    v.append(h(`<div class="grid cols-2" style="margin-top:14px"><div class="card flush"><h2>Meter readings</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Previous</th><th class="n">Current</th><th class="n">kWh</th><th class="n">Bill</th><th>Note</th></tr></thead><tbody>
+      ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></div><div class="card"><h2>kWh per month</h2><div class="chart-box" style="height:220px"><canvas id="ck" role="img" aria-label="kWh per month"></canvas></div></div></div>`));
+    const bb = u.bills.filter(b => b.billable);
+    mkChart($('#ck', v), 'bar', {labels:bb.map(b => mShort(b.month)), datasets:[bar('kWh', bb.map(b => b.kwh), css('--s1'))]}, {unit:'kWh'});
+  }
+  // payments
+  const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
+    ${tx.map(t => `<tr><td>${t.date || '?'}</td><td class="faint">${t.local ? '<span class="pill info">new</span>' : t.id}</td><td class="wrap rtl">${esc(t.desc)}${t.flags ? `<br><span class="flag">${esc(t.flags)}</span>` : ''}</td><td>${esc(t.cat)}</td><td>${(t.months || []).map(mShort).join(', ') || (t.allMonths ? 'all months' : '')}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+  </tbody></table></div></div>`));
+}
+
+/* ---------------- cash book ---------------- */
+function ledger(v) {
+  const st = S.ledger;
+  v.append(h(`<div class="head"><div><h1>Cash book</h1><p>Every line of the daily cash book, cleaned, plus new entries made on this device.</p></div><div class="toolbar" id="tb"></div></div>`));
+  const tb = $('#tb', v);
+  const q = document.createElement('input'); q.type = 'search'; q.className = 'search'; q.placeholder = 'Search description or apartment'; q.value = st.q; q.setAttribute('aria-label', 'Search cash book');
+  const ms = document.createElement('select'); ms.innerHTML = `<option value="all">All months</option>` + M.months.map(m => `<option value="${m}" ${st.month === m ? 'selected' : ''}>${mLabel(m)}</option>`).join('');
+  const cats = [...new Set(M.tx.map(t => t.cat))].sort();
+  const cs = document.createElement('select'); cs.innerHTML = `<option value="all">All categories</option>` + cats.map(c => `<option ${st.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const ds = document.createElement('select'); ds.innerHTML = [['all','In and out'],['in','Money in'],['out','Money out'],['none','No amount']].map(([a, b]) => `<option value="${a}" ${st.dir === a ? 'selected' : ''}>${b}</option>`).join('');
+  const fl = h(`<label class="check"><input type="checkbox" ${st.flagged ? 'checked' : ''}> Flagged only</label>`).firstChild;
+  const ex = document.createElement('button'); ex.className = 'btn sm'; ex.textContent = 'Download Excel';
+  tb.append(q, ms, cs, ds, fl, ex);
+  const card = h(`<div class="card flush"><div id="tsum" class="pager" style="justify-content:flex-start;gap:18px"></div><div class="tbl-wrap" id="tw"></div><div class="pager" id="pg"></div></div>`); v.append(card);
+  const PAGE = 100;
+  let list = [];
+  function filt() {
+    const s = st.q.trim().toLowerCase();
+    list = M.tx.filter(t => (st.month === 'all' || t.month === st.month) && (st.cat === 'all' || t.cat === st.cat)
+      && (st.dir === 'all' || (st.dir === 'in' ? t.inc > 0 : st.dir === 'out' ? t.exp > 0 : !t.inc && !t.exp))
+      && (!st.flagged || t.flags) && (!s || (t.desc + ' ' + (t.unit || '') + ' ' + (t.note || '') + ' ' + (t.receipt || '')).toLowerCase().includes(s)));
+    list.sort((a, b) => { const x = a[st.sort] ?? '', y = b[st.sort] ?? ''; return (x > y ? 1 : x < y ? -1 : 0) * st.sdir || String(a.id).localeCompare(String(b.id), undefined, {numeric:true}) * st.sdir; });
+  }
+  function draw() {
+    const inc = list.reduce((a, t) => a + (t.inc || 0), 0), exp = list.reduce((a, t) => a + (t.exp || 0), 0);
+    $('#tsum', v).innerHTML = `<span><b>${list.length}</b> lines</span><span>In <b class="num">${fmt(inc)}</b></span><span>Out <b class="num">${fmt(exp)}</b></span><span>Net <b class="num">${fmt(inc - exp)}</b></span>`;
+    const pages = Math.max(1, Math.ceil(list.length / PAGE)); st.page = Math.min(st.page, pages - 1);
+    const rows = list.slice(st.page * PAGE, st.page * PAGE + PAGE);
+    const th = (k, l, c = '') => `<th data-sort="${k}" class="${c}">${l}${st.sort === k ? `<span class="arr">${st.sdir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+    $('#tw', v).innerHTML = `<table><thead><tr>${th('id','#')}${th('date','Date')}${th('desc','Description')}${th('cat','Category')}${th('unit','Apt')}<th>Months</th>${th('inc','In','n')}${th('exp','Out','n')}<th>Source</th></tr></thead><tbody>
+      ${rows.map(t => `<tr><td class="faint">${t.local ? '<span class="pill info">new</span>' : t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${esc(t.desc)}${t.note ? `<br><span class="faint small">${esc(t.note)}</span>` : ''}${t.flags ? `<br><span class="flag">${esc(t.flags)}</span>` : ''}</td><td>${esc(t.cat)}</td><td>${t.unit ? (M.units.has(t.unit) ? `<a href="#/unit/${t.unit}">${t.unit}</a>` : t.unit) : ''}</td><td>${(t.months || []).map(mShort).join(', ')}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td class="faint small">${t.local ? 'this device' : `${esc(t.sheet)} r${t.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
+    </tbody></table>`;
+    $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">Previous</button><span>Page ${st.page + 1} of ${pages}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
+    $$('#pg button', v).forEach(b => b.onclick = () => { st.page += +b.dataset.p; draw(); card.scrollIntoView({block:'start'}); });
+    $$('th[data-sort]', v).forEach(th => th.onclick = () => { const k = th.dataset.sort; if (st.sort === k) st.sdir *= -1; else { st.sort = k; st.sdir = ['inc','exp','date'].includes(k) ? -1 : 1; } filt(); draw(); });
+  }
+  const upd = () => { st.page = 0; filt(); draw(); };
+  q.oninput = () => { st.q = q.value; upd(); };
+  ms.onchange = () => { st.month = ms.value; upd(); }; cs.onchange = () => { st.cat = cs.value; upd(); }; ds.onchange = () => { st.dir = ds.value; upd(); };
+  fl.querySelector('input').onchange = e => { st.flagged = e.target.checked; upd(); };
+  ex.onclick = () => xlsx(list.map(t => ({'#':t.local ? 'new' : t.id, Date:t.date, Description:t.desc, Note:t.note, Category:t.cat, Apartment:t.unit, Months:(t.months || []).map(mShort).join(','), In:t.inc || null, Out:t.exp || null, Receipt:t.receipt, Flags:t.flags, Source:t.local ? 'this device' : `${t.sheet} row ${t.row}`})), 'cash-book.xlsx', 'Cash book');
+  filt(); draw();
+}
+function xlsx(rows, name, sheet) {
+  if (!window.XLSX) { toast('Excel library still loading. Try again in a moment.'); return; }
+  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, sheet); XLSX.writeFile(wb, name);
+}
+
+/* ---------------- new entry ---------------- */
+function entry(v, preUnit) {
+  const cats = [...new Set(D.transactions.map(t => t.cat))].filter(c => !/carry-over/.test(c)).sort();
+  const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
+  const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
+  v.append(h(`<div class="head"><div><h1>New entry</h1><p>Type each receipt as it happens. Entries are saved on this device and counted straight away; download them for the cash book at the end of the day.</p></div></div>
+  <div class="grid cols-2" style="align-items:start">
+  <form class="card form" id="ef" novalidate>
+    <div class="field full"><label>Type</label><div id="dirSeg"></div></div>
+    <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required value="${todayISO()}"></div>
+    <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option ${c === 'Service fee' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+    <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
+    <div class="field"><label for="fAmt">Amount (IQD)</label><input id="fAmt" inputmode="numeric" required placeholder="0" autocomplete="off"><small id="amtHint"></small></div>
+    <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
+    <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
+    <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option>Cash</option><option>FIB</option><option>Other transfer</option></select></div>
+    <div class="field full"><label for="fDesc">Description</label><input id="fDesc" autocomplete="off" placeholder="Filled in for you; edit if needed"></div>
+    <div class="field full"><label for="fNote">Note</label><input id="fNote" autocomplete="off" placeholder="Why the amount differs, who paid, etc."></div>
+    <div class="msgs full" id="fMsgs" aria-live="polite"></div>
+    <div class="full toolbar"><button class="btn primary" type="submit">Save entry</button><button class="btn" type="reset">Clear</button></div>
+  </form>
+  <div class="card flush"><div class="card-head" style="padding:14px 16px 0"><h2>Saved on this device</h2><div class="toolbar"><button class="btn sm" id="exBtn">Download for cash book</button><button class="btn sm danger" id="clrBtn">Clear after copying</button></div></div><div class="tbl-wrap" id="pend"></div></div>
+  </div>`));
+  let dir = 'In';
+  const dirSeg = $('#dirSeg', v);
+  const drawSeg = () => { dirSeg.innerHTML = ''; dirSeg.append(seg([['In','Money in'],['Out','Money out']], dir, d => { dir = d; drawSeg(); update(); })); };
+  drawSeg();
+  const f = id => $('#' + id, v);
+  function selMonths() { return $$('#fMonths input:checked', v).map(i => i.value); }
+  function drawMonths() {
+    const u = M.units.get(f('fUnit').value.trim().toUpperCase());
+    const cat = f('fCat').value, keep = new Set(selMonths());
+    const paid = m => { if (!u) return false; if (cat === 'Service fee') return u.svc[m] && u.svc[m].status !== 'due'; return u.tx.some(t => t.cat === cat && (t.months || []).includes(m)); };
+    f('fMonths').innerHTML = dm.map(m => `<label class="${paid(m) ? 'paid' : ''}" title="${paid(m) ? 'already paid' : ''}"><input type="checkbox" value="${m}" ${keep.has(m) ? 'checked' : ''}>${mLabel(m)}</label>`).join('');
+  }
+  function update() {
+    const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
+    const needsUnit = dir === 'In' && UNIT_CATS.includes(cat);
+    f('monField').hidden = !(dir === 'In' && (cat === 'Service fee' || cat === 'Electricity'));
+    f('aptField').querySelector('label').textContent = needsUnit ? 'Apartment' : 'Apartment (optional)';
+    f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || 'no resident on file')}</span>${u.billable ? ` · owes ${fmt(u.svcOwed)} service` : ''}${u.elecBal > 0 ? ` · ${fmt(u.elecBal)} electricity` : ''}` : uid ? '<span style="color:var(--bad-text)">Not a known apartment</span>' : '';
+    const ms = selMonths();
+    let hint = '';
+    if (u && cat === 'Service fee' && ms.length) {
+      const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
+      hint = `Table amount for ${ms.map(mShort).join(', ')}: ${fmt(exp)} IQD`;
+      f('fAmt').dataset.exp = exp;
+    } else if (u && cat === 'Electricity' && u.elecBal > 0) { hint = `Electricity balance: ${fmt(u.elecBal)} IQD`; f('fAmt').dataset.exp = ''; }
+    else f('fAmt').dataset.exp = '';
+    f('amtHint').textContent = hint;
+    if (!f('fDesc').dataset.touched) {
+      const short = {'Service fee':'xadamat', 'Electricity':'karaba', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'car sticker'}[cat] || cat;
+      f('fDesc').value = dir === 'In' ? `${short}${ms.length ? ' mangi ' + ms.map(m => +m.slice(5)).join('+') : ''}${uid ? ' bo ' + uid : ''}` : '';
+    }
+    drawMonths(); validate(false);
+  }
+  function validate(strict) {
+    const out = [], cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
+    const amt = +String(f('fAmt').value).replace(/[,\s]/g, '');
+    const ms = selMonths();
+    if (strict && !(amt > 0)) out.push(['bad', 'Enter an amount greater than zero.']);
+    if (amt && amt % 250) out.push(['warn', 'Amount is not a multiple of 250 IQD. Check for a typo.']);
+    if (amt > 5e6) out.push(['warn', `That is ${fmt(amt)} IQD. Check the number of zeros.`]);
+    if (dir === 'In' && UNIT_CATS.includes(cat) && !u) out.push([strict ? 'bad' : 'warn', uid ? `${uid} is not a known apartment.` : 'Enter the apartment: income for this category must name one.']);
+    if (!f('monField').hidden && !ms.length) out.push([strict ? 'bad' : 'warn', 'Tick the month(s) this payment covers.']);
+    if (u && ms.length) {
+      const dup = ms.filter(m => cat === 'Service fee' ? u.svc[m] && u.svc[m].status !== 'due' : u.tx.some(t => t.cat === cat && (t.months || []).includes(m)));
+      if (dup.length) out.push(['bad', `${u.id} already paid ${cat.toLowerCase()} for ${dup.map(mLabel).join(', ')}. Check before saving: this would be a double payment.`]);
+    }
+    const exp = +f('fAmt').dataset.exp;
+    if (exp && amt) {
+      if (amt > exp) out.push(['bad', `Higher than the fee table by ${fmt(amt - exp)} IQD. Check the amount, or explain in the note.`]);
+      else if (amt < exp) out.push(['warn', `Lower than the table by ${fmt(exp - amt)} IQD. That is fine for a discount or part month: write the reason in the note.`]);
+      else out.push(['good', 'Matches the fee table.']);
+    }
+    const rec = f('fRec').value.trim();
+    if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', `Receipt no. ${rec} is already in the cash book.`]);
+    if (u && u.vip && cat === 'Service fee') out.push(['warn', `${u.id} is marked VIP (no service fee).`]);
+    if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', `${u.id} is not on the sales list. Check the apartment number.`]);
+    f('fMsgs').innerHTML = out.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
+    return {ok:!out.some(o => o[0] === 'bad' && /greater than zero|must name|Tick the|not a known/.test(o[1])), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), amt, u, uid, ms, cat};
+  }
+  ['fCat','fUnit','fAmt','fRec'].forEach(id => f(id).addEventListener('input', update));
+  f('fMonths').addEventListener('change', update);
+  f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
+  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; f('fDate').value = todayISO(); update(); }));
+  f('ef').addEventListener('submit', e => {
+    e.preventDefault();
+    const r = validate(true);
+    if (!r.ok) { toast('Fix the red messages first.'); return; }
+    const serious = r.warns.filter(w => /double payment|Higher than|already in the cash book/.test(w));
+    if (serious.length && !f('fNote').value.trim()) { toast('Write a note explaining the red warning, then save.'); f('fNote').focus(); return; }
+    const all = entries();
+    all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
+      months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
+      receipt:f('fRec').value.trim() || null, warn:serious.join(' ') || null, saved:new Date().toISOString()});
+    saveEntries(all); build(); updateBadges(); toast('Saved'); f('ef').reset(); drawPend();
+  });
+  function drawPend() {
+    const all = entries();
+    f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
+      ${all.map((e, i) => `<tr><td>${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td><button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button></td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="3">${all.length} entries</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
+    $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
+  }
+  f('exBtn').onclick = () => { const all = entries(); if (!all.length) return toast('Nothing to download.');
+    xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn})), `entries-${todayISO()}.xlsx`, 'Entries'); };
+  f('clrBtn').onclick = () => { if (!entries().length) return; if (f('clrBtn').dataset.sure) { saveEntries([]); build(); drawPend(); delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; toast('Cleared'); } else { f('clrBtn').dataset.sure = 1; f('clrBtn').textContent = 'Tap again to clear'; setTimeout(() => { delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; }, 3000); } };
+  update(); drawPend();
+}
+
+/* ---------------- issues ---------------- */
+function issues(v) {
+  v.append(h(`<div class="head"><div><h1>Issues</h1><p>Every place the numbers disagree. Money is sensitive, so nothing here is silently corrected.</p></div></div>`));
+  const sec = (title, n, body, open, tone = 'warn') => `<details class="sec" ${open ? 'open' : ''}><summary>${title}<span class="pill ${tone}">${n}</span></summary><div class="body">${body}</div></details>`;
+  const tbl = (head, rows) => `<div class="tbl-wrap"><table><thead><tr>${head.map(x => `<th class="${/IQD|Diff|Paid|Table|kWh|Bill/.test(x) ? 'n' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${head.length}" class="empty">None.</td></tr>`}</tbody></table></div>`;
+  const ua = id => id && M.units.has(id) ? `<a href="#/unit/${id}">${id}</a>` : esc(id || '');
+  const dbl = M.unitList.flatMap(u => u.doublePaid.map(p => ({u, ...p})));
+  const fc = D.feeChecks.slice().sort((a, b) => b.diff - a.diff);
+  const mf = D.meter.filter(b => b.flags);
+  const cc = D.colour.filter(c => c.check);
+  const tf = M.tx.filter(t => t.flags && !t.local);
+  let html = '';
+  html += sec('Service fee paid twice for the same month', dbl.length, `<p class="note">Two cash-book lines name the same month for the same apartment. Could be a double charge, or a typo in the month.</p>` + tbl(['Apartment','Month','Line A','Line B'], dbl.map(d => `<tr><td>${ua(d.u.id)}</td><td>${mLabel(d.m)}</td><td>${lineTxt(d.a)}</td><td>${lineTxt(d.b)}</td></tr>`)), dbl.length > 0, dbl.length ? 'bad' : 'good');
+  html += sec('Service amounts that differ from the fee table', fc.length, `<p class="note">Higher than the table (red) needs checking. Lower is allowed for discounts and part months, but each should be confirmed.</p>` + tbl(['Apartment','Source','Months','Paid','Table','Diff','Note'], fc.map(f => `<tr><td>${ua(f.unit)}</td><td>${esc(f.source)}</td><td>${esc(f.months)}</td><td class="n">${fmt(f.paid)}</td><td class="n">${fmt(f.tableAmount)}</td><td class="n" style="color:${f.diff > 0 ? 'var(--bad-text)' : 'var(--text-2)'};font-weight:600">${f.diff > 0 ? '+' : ''}${fmt(f.diff)}</td><td class="rtl">${esc(f.note || '')}</td></tr>`)), true, 'bad');
+  html += sec('Meter readings with problems', mf.length, `<p class="note">Struck-out bills are not charged until the meter is checked.</p>` + tbl(['Apartment','Month','Previous','Current','kWh','Bill','Problem'], mf.map(b => `<tr><td>${ua(b.unit)}</td><td>${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${esc(b.flags)}</td></tr>`)), false);
+  html += sec('Old colour sheet disagrees with the cash book (Building B)', cc.length, `<p class="note">The cash book wins unless a receipt says otherwise.</p>` + tbl(['Apartment','What to check'], cc.map(c => `<tr><td>${ua(c.unit)}</td><td>${esc(c.check).replace(/ \| /g, '<br>')}</td></tr>`)), false);
+  html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${esc(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(t.flags)}</span></td></tr>`)), false);
+  const nop = M.unitList.filter(u => u.lived && !u.phone);
+  html += sec('Lived in but no resident name or phone', nop.length, tbl(['Apartment','Why we think it is lived in'], nop.map(u => `<tr><td>${ua(u.id)}</td><td>${esc(u.evidence || '')}</td></tr>`)), false);
+  html += sec('Missing-data checklist', D.missing.length, tbl(['#','Priority','What is missing','Details','How to find it'], D.missing.map(m => `<tr><td>${m.no}</td><td><span class="pill ${m.priority === 'High' ? 'bad' : m.priority === 'Medium' ? 'warn' : ''}">${esc(m.priority)}</span></td><td class="wrap">${esc(m.what)}</td><td class="wrap small">${esc(m.details || '')}</td><td class="small">${esc(m.how || '')}</td></tr>`)), false, 'info');
+  v.append(h(html));
+}
+function lineTxt(id) { const t = M.tx.find(x => String(x.id) === String(id)); return t ? `<span class="faint">#${t.id}</span> ${t.date || ''} · ${esc(t.desc)} · <b>${fmt(t.inc)}</b>` : id; }
+
+/* ---------------- rules ---------------- */
+function settings(v) {
+  const c = D.config;
+  const fees = [['5, 9', 64, 51200], ['7', 98, 78400], ['2, 3', 102, 81600], ['1, 4', 160, 115000], ['6, 8', 201, 135000]];
+  let prev = 0;
+  const tiers = c.tariff.map(([w, p]) => { const a = prev + 1, b = w ? prev + w : null; prev = b || prev; return `<tr><td>${fmt(a)} – ${b ? fmt(b) : 'and up'}</td><td class="n">${p}</td></tr>`; }).join('');
+  v.append(h(`<div class="head"><div><h1>Rules</h1><p>How the numbers on this site are calculated. Change these in the build script, then rebuild the data file.</p></div><div class="toolbar"><label class="check"><input type="checkbox" id="incEmpty" ${S.includeEmpty ? 'checked' : ''}> Also charge sold apartments with no sign of living</label></div></div>
+  <div class="grid cols-3">
+    <div class="card flush"><h2>Service fee (Buildings B and C)</h2><div class="tbl-wrap"><table><thead><tr><th>Last digit</th><th class="n">m²</th><th class="n">IQD / month</th></tr></thead><tbody>${fees.map(f => `<tr><td>${f[0]}</td><td class="n">${f[1]}</td><td class="n">${fmt(f[2])}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>Nov 26 onward</td><td class="n">0%</td></tr></tbody></table></div></div>
+    <div class="card flush"><h2>Electricity tariff</h2><div class="tbl-wrap"><table><thead><tr><th>kWh in the month</th><th class="n">IQD / kWh</th></tr></thead><tbody>${tiers}</tbody></table></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Calculation rules</h2><ul style="margin:0;padding-left:18px;line-height:1.7">
+    <li>The daily cash book is the source of truth for money in and out.</li>
+    <li>Service fees start in August 2026 for Building B and December 2026 for Building C, or at the apartment's handover date if later.</li>
+    <li>Only apartments that are lived in (resident list, payments or electricity use) are charged, unless the box above is ticked. Sold is not the same as lived in.</li>
+    <li>VIP rooms (B201, B207, and apartments marked VIP in the sales list) have no service fee.</li>
+    <li>A month counts as paid when a payment names it. Payments that do not name a month fill the earliest unpaid months; these show as "assumed".</li>
+    <li>Payments below the table are accepted (discount or part month) and the month counts as paid. Every difference still appears under Issues.</li>
+    <li>Electricity owed = meter bills minus electricity payments. Bills with meter problems are left out. Debt from before June (Qarzi karaba) is not included yet.</li>
+    <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
+  </ul></div>
+  <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
+  $('#incEmpty', v).onchange = e => { S.includeEmpty = e.target.checked; store.set('st_incEmpty', S.includeEmpty); build(); updateBadges(); toast(S.includeEmpty ? 'Sold but empty apartments are now charged' : 'Only lived-in apartments are charged'); };
+}
+
+/* ---------------- boot ---------------- */
+tryRemembered().then(ok => { if (!ok) $('#pw').focus(); });
+})();

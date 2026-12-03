@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Build the website's data file from the master workbook.
+
+Usage:
+  python3 tools/build_data.py "Service Times - Master Data.xlsx" site/data.enc.json
+  (password is read from the ST_PASSWORD environment variable, or asked for)
+
+Reads the master workbook, turns each tab into a normalised table (see schema.sql),
+then gzips and encrypts it with AES-256-GCM. The key is derived from the password
+with PBKDF2-SHA256, so the published file is unreadable without the password.
+"""
+import sys, os, json, re, gzip, base64, datetime, getpass, secrets
+import openpyxl
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from cryptography.hazmat.primitives import hashes
+
+SRC, OUT = sys.argv[1], sys.argv[2]
+ITER = 310_000
+MON = {'Jan':1,'Feb':2,'Mar':3,'Apr':4,'May':5,'Jun':6,'Jul':7,'Aug':8,'Sep':9,'Oct':10,'Nov':11,'Dec':12}
+YEAR = 2026
+
+def d(v):
+    if isinstance(v, datetime.datetime): return v.strftime('%Y-%m-%d')
+    if isinstance(v, datetime.date): return v.isoformat()
+    return None
+def s(v):
+    if v is None: return None
+    v = str(v).strip()
+    return v or None
+def n(v):
+    if v is None or v == '': return None
+    try: return round(float(v), 2) if not float(v).is_integer() else int(float(v))
+    except Exception: return None
+def mkey(m):  # 'Aug' -> '2026-08'
+    return f'{YEAR}-{MON[m]:02d}' if m in MON else None
+def months_list(txt):
+    if not txt: return []
+    out = []
+    for p in re.split(r'[,\s+]+', str(txt)):
+        if p.isdigit() and 1 <= int(p) <= 12: out.append(f'{YEAR}-{int(p):02d}')
+        elif p[:3] in MON: out.append(mkey(p[:3]))
+    return out
+
+wb = openpyxl.load_workbook(SRC, data_only=True)
+def rows(name, start):
+    return [r for r in wb[name].iter_rows(min_row=start, values_only=True) if any(x is not None for x in r)]
+
+# ---- units + residents
+units = []
+for r in rows('Units', 2):
+    b = 'B' if r[0] == 'Building B' else 'C' if r[0] == 'Building C' else r[0]
+    units.append(dict(id=r[1], building=b, floor=n(r[2]), size=n(r[3]), fee=n(r[4]),
+        sold=s(r[5]), inhabited=s(r[6]), evidence=s(r[7]), handover=d(r[8]), feeStart=d(r[9]),
+        resident=s(r[10]), phone=s(r[11]), ownerTenant=s(r[12]), single=s(r[13]), nationality=s(r[14]),
+        notes=s(r[17])))
+
+# ---- cash book ledger
+tx = []
+for r in rows('Transactions', 2):
+    (i, dt, bm, sh, srow, no, rec, desc, note, cat, dr, inc, exp, bld, unit, mc, fl) = r[:17]
+    tx.append(dict(id=i, date=d(dt), month=mkey(bm) if bm else None, sheet=s(sh), row=n(srow), no=s(no),
+        receipt=s(rec), desc=s(desc) or '', note=s(note), cat=cat, dir=s(dr),
+        inc=n(inc) or 0, exp=n(exp) or 0, unit=s(unit), months=months_list(mc),
+        allMonths=(mc == 'all months up to payment'), flags=s(fl)))
+
+# ---- meter readings / electricity bills
+meter = []
+for r in rows('Meter bills', 2):
+    meter.append(dict(unit=r[1], month=mkey(r[2]), prev=n(r[3]), cur=n(r[4]), kwh=n(r[5]), bill=n(r[6]),
+        billable=(r[7] == 'Yes'), flags=s(r[8])))
+
+# ---- old colour sheet (Building B) for reconciliation
+colour = []
+for r in rows('Building B check', 2):
+    colour.append(dict(unit=r[0], elecGreen=months_list(r[1]), servOrange=months_list(r[5]),
+        check=s(r[9]), octList=s(r[10])))
+
+stickers = [dict(unit=s(r[0]), code=s(r[1]), plate=s(r[2]), owner=s(r[3]), doc=s(r[4]), car=s(r[5]),
+                 date=d(r[6]), flags=s(r[8])) for r in rows('Car stickers', 2)]
+feeChecks = [dict(source=s(r[0]), unit=s(r[1]), months=s(r[2]), feeWritten=n(r[3]), tableFee=n(r[4]),
+                  paid=n(r[5]), tableAmount=n(r[6]), diff=n(r[7]), note=s(r[8]))
+             for r in rows('Fee checks', 3) if r[1]]
+missing = [dict(no=n(r[0]), priority=s(r[1]), what=s(r[2]), where=s(r[3]), details=s(r[4]), how=s(r[5]), status=s(r[6]))
+           for r in rows('Missing data', 2)]
+
+config = dict(
+    built=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+    source=os.path.basename(SRC),
+    feeByLastDigit={'5':51200,'9':51200,'7':78400,'2':81600,'3':81600,'1':115000,'4':115000,'6':135000,'8':135000},
+    sizeByLastDigit={'5':64,'9':64,'7':98,'2':102,'3':102,'1':160,'4':160,'6':201,'8':201},
+    discounts={'2026-08':0.25,'2026-09':0.50,'2026-10':0.25},
+    serviceStart={'B':'2026-08','C':'2026-12'},
+    tariff=[[400,72],[400,108],[400,175],[400,265],[None,350]],
+    vipNoFee=['B201','B207'],
+)
+data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
+            stickers=stickers, feeChecks=feeChecks, missing=missing)
+raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
+if os.environ.get('ST_PLAIN_OUT'):
+    open(os.environ['ST_PLAIN_OUT'], 'wb').write(raw)
+
+pw = os.environ.get('ST_PASSWORD') or getpass.getpass('Password: ')
+salt, iv = secrets.token_bytes(16), secrets.token_bytes(12)
+key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(pw.encode())
+ct = AESGCM(key).encrypt(iv, gzip.compress(raw, 9), None)
+b64 = lambda x: base64.b64encode(x).decode()
+json.dump(dict(v=1, kdf='PBKDF2-SHA256', iter=ITER, salt=b64(salt), iv=b64(iv), gz=True, ct=b64(ct)), open(OUT, 'w'))
+print(f'units={len(units)} tx={len(tx)} meter={len(meter)} raw={len(raw)//1024}KB -> {OUT} ({os.path.getsize(OUT)//1024}KB)')
