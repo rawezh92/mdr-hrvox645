@@ -1,0 +1,16 @@
+-- Service Times: shared store for entries typed on the website.
+-- Paste this whole file into Supabase > SQL Editor > New query, then click Run.
+-- Each entry is encrypted in the browser with the site password before it is sent,
+-- so Supabase only ever holds unreadable text.
+create table if not exists public.entries (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  iv text not null,            -- encryption nonce
+  payload text not null,       -- the encrypted entry
+  archived boolean not null default false   -- true once copied into the cash book
+);
+alter table public.entries enable row level security;
+create policy "site can read"   on public.entries for select to anon using (true);
+create policy "site can add"    on public.entries for insert to anon with check (true);
+create policy "site can archive" on public.entries for update to anon using (true) with check (true);
+-- No delete policy: nothing can be erased from the website.

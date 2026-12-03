@@ -33,6 +33,12 @@ async function decrypt(env, key) {
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
   return JSON.parse(await new Response(stream).text());
 }
+const u8b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+let EKEY = null;   // key for entries shared online (same password, fixed salt so it survives data rebuilds)
+async function entryKey(pw) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:new TextEncoder().encode('service-times-entries-v1'), iterations:310000}, base, {name:'AES-GCM', length:256}, true, ['encrypt','decrypt']);
+}
 let ENV;
 async function loadEnv() { if (!ENV) { const r = await fetch('data.enc.json', {cache:'no-cache'}); ENV = await r.json(); } return ENV; }
 async function tryRemembered() {
@@ -41,6 +47,8 @@ async function tryRemembered() {
     const env = await loadEnv();
     if (raw.salt !== env.salt) { store.del('st_key'); return false; }
     const key = await crypto.subtle.importKey('raw', b64(raw.k), 'AES-GCM', false, ['decrypt']);
+    if (raw.e) EKEY = await crypto.subtle.importKey('raw', b64(raw.e), 'AES-GCM', false, ['encrypt','decrypt']);
+    else if (SYNC) { store.del('st_key'); return false; }
     start(await decrypt(env, key)); return true;
   } catch { store.del('st_key'); return false; }
 }
@@ -52,9 +60,10 @@ $('#lockForm').addEventListener('submit', async e => {
     const env = await loadEnv();
     const key = await deriveKey($('#pw').value, env);
     const data = await decrypt(env, key);
+    EKEY = await entryKey($('#pw').value);
     if ($('#remember').checked) {
-      const k = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-      store.set('st_key', {salt:env.salt, k:btoa(String.fromCharCode(...k))});
+      const k = new Uint8Array(await crypto.subtle.exportKey('raw', key)), e = new Uint8Array(await crypto.subtle.exportKey('raw', EKEY));
+      store.set('st_key', {salt:env.salt, k:u8b64(k), e:u8b64(e)});
     }
     $('#pw').value = '';
     start(data);
@@ -83,8 +92,59 @@ const S = { // UI state
   units: {b:'all', status:'all', q:'', sort:'owed', dir:-1},
   ledger: {q:'', month:'all', cat:'all', dir:'all', flagged:false, page:0, sort:'date', sdir:-1},
 };
-const entries = () => store.get('st_entries', []);
-const saveEntries = e => { store.set('st_entries', e); updateBadges(); };
+/* entries typed on the site: kept in this browser, and shared online when config.js names a database */
+const SYNC = window.ST_SYNC && window.ST_SYNC.url && window.ST_SYNC.key ? window.ST_SYNC : null;
+let ENTRIES = store.get('st_entries', []);
+let SYNC_STATE = SYNC ? 'connecting' : 'local';
+const entries = () => ENTRIES.slice();
+const persist = () => store.set('st_entries', ENTRIES);
+function saveEntries(next) {
+  const keep = new Set(next), gone = ENTRIES.filter(e => !keep.has(e) && e._rid);
+  ENTRIES = next.slice(); persist(); updateBadges();
+  if (SYNC) { const q = store.get('st_arch', []).concat(gone.map(e => e._rid)); store.set('st_arch', q); syncNow(); }
+}
+async function api(method, path, body) {
+  const r = await fetch(SYNC.url.replace(/\/+$/, '') + '/rest/v1/' + path, {method, headers:{apikey:SYNC.key, Authorization:'Bearer ' + SYNC.key, 'Content-Type':'application/json', Prefer:'return=representation'}, body:body ? JSON.stringify(body) : undefined});
+  if (!r.ok) throw new Error(r.status + ' ' + await r.text());
+  return r.status === 204 ? null : r.json();
+}
+async function encEntry(e) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), clean = {...e}; delete clean._rid;
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, EKEY, new TextEncoder().encode(JSON.stringify(clean)));
+  return {iv:u8b64(iv), payload:u8b64(new Uint8Array(ct))};
+}
+async function decRow(r) {
+  try { const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(r.iv)}, EKEY, b64(r.payload)); return {...JSON.parse(new TextDecoder().decode(pt)), _rid:r.id}; }
+  catch { return null; }   // written with another password
+}
+let syncing = null;
+function syncNow() { if (!SYNC || !EKEY) return Promise.resolve(); return syncing || (syncing = doSync().finally(() => { syncing = null; })); }
+async function doSync() {
+  const before = JSON.stringify(ENTRIES.map(e => e._rid || e.saved));
+  try {
+    const arch = store.get('st_arch', []);
+    if (arch.length) { await api('PATCH', 'entries?id=in.(' + arch.join(',') + ')', {archived:true}); store.set('st_arch', []); }
+    for (const e of ENTRIES.filter(e => !e._rid)) { const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id; }
+    const rows = await api('GET', 'entries?select=id,iv,payload,created_at&archived=eq.false&order=created_at.asc');
+    const remote = (await Promise.all(rows.map(decRow))).filter(Boolean);
+    const unreadable = rows.length - remote.length;
+    ENTRIES = remote.concat(ENTRIES.filter(e => !e._rid));
+    SYNC_STATE = unreadable ? 'ok-partial:' + unreadable : 'ok';
+  } catch (err) { console.error(err); SYNC_STATE = 'offline'; }
+  persist();
+  if (D && JSON.stringify(ENTRIES.map(e => e._rid || e.saved)) !== before) { build(); updateBadges(); const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (r !== 'entry') render(); }
+  const el = document.getElementById('syncState'); if (el) el.outerHTML = syncPill();
+}
+function syncPill() {
+  const waiting = ENTRIES.filter(e => !e._rid).length;
+  if (SYNC_STATE === 'local') return '<span id="syncState" class="pill warn">Saved in this browser only</span>';
+  if (SYNC_STATE === 'connecting') return '<span id="syncState" class="pill">Connecting…</span>';
+  if (SYNC_STATE === 'offline') return `<span id="syncState" class="pill bad">Offline: ${waiting} waiting to upload</span>`;
+  if (SYNC_STATE.startsWith('ok-partial')) return `<span id="syncState" class="pill warn">Shared online · ${SYNC_STATE.split(':')[1]} entries made with an older password</span>`;
+  return '<span id="syncState" class="pill good">Shared online, all devices</span>';
+}
+setInterval(() => { if (D) syncNow(); }, 60000);
+window.addEventListener('online', () => syncNow());
 
 function feeFor(u) {
   if (u.fee) return u.fee;
@@ -93,7 +153,7 @@ function feeFor(u) {
 function build() {
   const cfg = D.config;
   const ents = entries().map((e, i) => ({...e, id:'N' + (i+1), local:true, month:e.date.slice(0,7),
-    flags:'entered on this device, not yet in the cash book' + (e.warn ? '; ' + e.warn : '')}));
+    flags:'entered on the website, not yet in the cash book' + (e.warn ? '; ' + e.warn : '')}));
   const tx = D.transactions.concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
@@ -256,6 +316,7 @@ function start(data) {
   $('#lock').hidden = true; $('#app').hidden = false;
   $('#builtAt').textContent = 'Data built ' + D.config.built;
   build(); updateBadges(); render();
+  syncNow();
 }
 function updateBadges() {
   const n = entries().length, b = $('#pendingBadge');
@@ -348,7 +409,7 @@ function dashboard(v) {
         <a class="msg warn" href="#/issues">${D.meter.filter(b => !b.billable).length} meter bills held back (meter changed, missing or duplicate readings)</a>
         <a class="msg warn" href="#/issues">${D.colour.filter(c => c.check).length} Building B apartments where the old colour sheet and the cash book disagree</a>
         <a class="msg info" href="#/issues">${D.missing.filter(m => m.priority !== 'Info').length} items on the missing-data checklist</a>
-        ${entries().length ? `<a class="msg info" href="#/entry">${entries().length} new entries on this device are not yet exported to the cash book</a>` : ''}
+        ${entries().length ? `<a class="msg info" href="#/entry">${entries().length} new entries ${SYNC ? '' : 'on this device '}are not yet copied into the cash book</a>` : ''}
       </div></div>
   </div>`));
   $$('tr[data-u]', v).forEach(tr => tr.onclick = () => location.hash = '#/unit/' + tr.dataset.u);
@@ -503,7 +564,7 @@ function entry(v, preUnit) {
   const cats = [...new Set(D.transactions.map(t => t.cat))].filter(c => !/carry-over/.test(c)).sort();
   const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
   const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
-  v.append(h(`<div class="head"><div><h1>New entry</h1><p>Type each receipt as it happens; it is counted straight away. Entries live only in this browser, and some work computers wipe browser data, so <b>download them before you leave</b> and load the file again if they disappear.</p></div></div>
+  v.append(h(`<div class="head"><div><h1>New entry</h1><p>Type each receipt as it happens; it is counted straight away. ${SYNC ? 'Entries are encrypted and saved online, so every device sees them.' : 'Entries live only in this browser, and some work computers wipe browser data, so <b>download them before you leave</b> and load the file again if they disappear.'}</p></div><div class="toolbar">${syncPill()}</div></div>
   <div class="grid cols-2" style="align-items:start">
   <form class="card form" id="ef" novalidate>
     <div class="field full"><label>Type</label><div id="dirSeg"></div></div>
@@ -519,7 +580,7 @@ function entry(v, preUnit) {
     <div class="msgs full" id="fMsgs" aria-live="polite"></div>
     <div class="full toolbar"><button class="btn primary" type="submit">Save entry</button><button class="btn" type="reset">Clear</button></div>
   </form>
-  <div class="card flush"><div class="card-head" style="padding:14px 16px 0"><h2>Saved on this device</h2><div class="toolbar"><button class="btn sm" id="exBtn">Download for cash book</button><label class="btn sm" for="imFile">Load saved file</label><input type="file" id="imFile" accept=".xlsx" hidden><button class="btn sm danger" id="clrBtn">Clear after copying</button></div></div><div class="tbl-wrap" id="pend"></div></div>
+  <div class="card flush"><div class="card-head" style="padding:14px 16px 0"><h2>${SYNC ? 'Not yet in the cash book' : 'Saved on this device'}</h2><div class="toolbar"><button class="btn sm" id="exBtn">Download for cash book</button><label class="btn sm" for="imFile">Load saved file</label><input type="file" id="imFile" accept=".xlsx" hidden><button class="btn sm danger" id="clrBtn">Clear after copying</button></div></div><div class="tbl-wrap" id="pend"></div></div>
   </div>`));
   let dir = 'In';
   const dirSeg = $('#dirSeg', v);
