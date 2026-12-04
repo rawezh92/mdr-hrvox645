@@ -7,6 +7,9 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شوقە · پسوولەی نەدراوی مانگی ٦ تا ١١، لەگەڵ قەرزی کۆنی پێش مانگی ٦ کە لە شیتە کۆنەکەدا وەک نەدراو دیاریکراوە',
+    'Old electricity debt':'قەرزی کۆنی کارەبا','{x} IQD old debt (before June) is not marked paid or unpaid in the old sheet. Not counted until checked.':'{x} دینار قەرزی کۆن (پێش مانگی ٦) لە شیتە کۆنەکەدا نە وەک دراو نە نەدراو دیاری نەکراوە. تا پشکنین ناژمێردرێت.','not marked · to check':'دیاری نەکراوە · بپشکنرێت',
+    'Old estimated debt from before June (Qarzi karaba, Building B) is included when the old sheet marks it unpaid; if it is not marked, it is listed for checking but not counted.':'قەرزی خەمڵێنراوی پێش مانگی ٦ (قەرزی کارەبا، باڵەخانەی B) دەژمێردرێت ئەگەر شیتە کۆنەکە وەک نەدراو دیاری کردبێت؛ ئەگەر دیاری نەکرابێت، بۆ پشکنین لیست دەکرێت بەڵام ناژمێردرێت.',
     'Big charging card, new (first time)':'کارتی شەحنی گەورە، نوێ (یەکەم جار)','Big charging card, refill (empty card returned)':'کارتی شەحنی گەورە، گۆڕینەوە (کارتی بەتاڵ گەڕێنرایەوە)',
     'Charging card, new (first time)':'کارتی شەحن، نوێ (یەکەم جار)','Charging card, refill (empty card returned)':'کارتی شەحن، گۆڕینەوە (کارتی بەتاڵ گەڕێنرایەوە)',
     'EV charging card':'کارتی شەحنی ئۆتۆمبێل','Charging card 25,000':'کارتی شەحن 25,000','Charging card 75,000':'کارتی شەحن 75,000',
@@ -116,6 +119,8 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شقة · فواتير غير مدفوعة حزيران–تشرين الثاني، مع الدين القديم قبل حزيران المؤشر كغير مدفوع',
+    'Old electricity debt':'دين كهرباء قديم','{x} IQD old debt (before June) is not marked paid or unpaid in the old sheet. Not counted until checked.':'{x} د.ع دين قديم (قبل حزيران) غير مؤشر في الجدول القديم. لا يُحسب حتى التحقق.','not marked · to check':'غير مؤشر · للتحقق',
     'Big charging card, new (first time)':'بطاقة شحن كبيرة جديدة (أول مرة)','Big charging card, refill (empty card returned)':'بطاقة شحن كبيرة، تبديل (إرجاع البطاقة الفارغة)',
     'Charging card, new (first time)':'بطاقة شحن جديدة (أول مرة)','Charging card, refill (empty card returned)':'بطاقة شحن، تبديل (إرجاع البطاقة الفارغة)',
     'EV charging card':'بطاقة شحن السيارة','Charging card 25,000':'بطاقة شحن 25,000','Charging card 75,000':'بطاقة شحن 75,000',

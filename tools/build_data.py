@@ -103,8 +103,19 @@ config = dict(
         # B308 and B408 had Shekh Mahmud's discount until November 2026; full fee from December (Rawezh, 4 Dec 2026)
     },
 )
+# Old electricity debt before June 2026 (Qarzi karaba: estimate by apartment size before meters were read).
+# From the Building B report; cell colour: green = paid, red = not paid, grey = not marked in the original sheet.
+OLD_DEBT = os.environ.get('ST_OLD_DEBT', '/mnt/project-files/Files/Building B - Electricity incl. Debt before June.xlsx')
+oldDebt = []
+if os.path.exists(OLD_DEBT):
+    ws = openpyxl.load_workbook(OLD_DEBT).active
+    for r in ws.iter_rows(min_row=5):
+        u, amt = s(r[0].value), r[1].value
+        if not u or not re.fullmatch(r'[BC]\d+', u) or not isinstance(amt, (int, float)) or amt <= 0: continue
+        rgb = (r[1].fill.fgColor.rgb or '').upper()
+        oldDebt.append(dict(unit=u, amount=round(amt), status='paid' if rgb.endswith('C6EFCE') else 'unpaid' if rgb.endswith('FFC7CE') else 'unmarked'))
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
-            stickers=stickers, feeChecks=feeChecks, missing=missing)
+            stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
 if os.environ.get('ST_PLAIN_OUT'):
     open(os.environ['ST_PLAIN_OUT'], 'wb').write(raw)
