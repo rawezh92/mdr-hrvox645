@@ -452,6 +452,89 @@ async function statementView(code) {
   draw();
 }
 
+/* ---------------- printed invoices: 3 copies on one A4 page, in Kurdish ---------------- */
+function kuWords(n) {   // whole numbers to Sorani words, e.g. 115000 -> سەد و پازدە هەزار
+  n = Math.round(Math.abs(n));
+  if (!n) return 'سفر';
+  const one = ['', 'یەک', 'دوو', 'سێ', 'چوار', 'پێنج', 'شەش', 'حەوت', 'هەشت', 'نۆ', 'دە', 'یازدە', 'دوازدە', 'سێزدە', 'چواردە', 'پازدە', 'شازدە', 'حەڤدە', 'هەژدە', 'نۆزدە'];
+  const ten = ['', '', 'بیست', 'سی', 'چل', 'پەنجا', 'شەست', 'حەفتا', 'هەشتا', 'نەوەد'];
+  const hun = ['', 'سەد', 'دووسەد', 'سێسەد', 'چوارسەد', 'پێنسەد', 'شەشسەد', 'حەوتسەد', 'هەشتسەد', 'نۆسەد'];
+  const under1000 = x => { const p = []; if (x >= 100) p.push(hun[Math.floor(x / 100)]); x %= 100; if (x >= 20) { p.push(ten[Math.floor(x / 10)]); if (x % 10) p.push(one[x % 10]); } else if (x) p.push(one[x]); return p.join(' و '); };
+  const parts = [];
+  for (const [v, w] of [[1e9, 'ملیار'], [1e6, 'ملیۆن'], [1e3, 'هەزار']]) {
+    const c = Math.floor(n / v); n %= v;
+    if (c) parts.push(c === 1 && v === 1e3 ? w : under1000(c) + ' ' + w);
+  }
+  if (n) parts.push(under1000(n));
+  return parts.join(' و ');
+}
+const KU = k => (window.I18N.ckb && window.I18N.ckb[k]) || k;
+function invoiceHTML(e) {
+  const u = e.unit && M.units.get(e.unit);
+  const isIn = (e.dir || (e.inc ? 'In' : 'Out')) === 'In', amt = isIn ? e.inc : e.exp;
+  const no = e.receipt || ('W-' + String(e.saved || '').replace(/\D/g, '').slice(2, 12));
+  const n = v => kd(fmt(v));
+  const months = (e.months || []).map(m => kd(+m.slice(5, 7))).join(' + ');
+  const party = e.party || (u && u.resident) || '';
+  const pay = /paid by (\w[\w ]*)/.exec(e.note || ''); const payTxt = pay ? (pay[1] === 'FIB' ? 'FIB' : 'گواستنەوە') : 'نەختینە (کاش)';
+  const note = (e.note || '').replace(/\s*·?\s*paid by [\w ]+/, '').trim();
+  const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'];
+  const row = (k, v, full) => v ? `<div class="r${full ? ' f' : ''}"><span>${k}</span><b>${v}</b></div>` : '';
+  const one = copy => `<section class="inv">
+    <header><div class="logo">لۆگۆی<br>سێرڤیس تایمز</div>
+      <div class="ttl"><h1>${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
+      <div class="logo">لۆگۆی<br>قەیوان میرادۆر</div></header>
+    <div class="meta"><div>ژمارەی پسوولە: <b dir="ltr">${esc(kd(no))}</b></div><div>بەروار: <b dir="ltr">${esc(kd(String(e.date || '').split('-').reverse().join('/')))}</b></div></div>
+    <div class="grid">
+      ${row(isIn ? 'وەرگیرا لە بەڕێز' : 'درا بە بەڕێز', esc(party) || '<i class="line"></i>')}
+      ${row('شوقە', esc(e.unit || ''))}
+      ${row('بڕی پارە', n(amt) + ' دینار')}
+      ${row('شێوازی پارەدان', payTxt)}
+      ${row('بە نووسین', kuWords(amt) + ' دینار', 1)}
+      ${row('بابەت', esc(KU(e.cat)) + (months ? ' · مانگی ' + months : ''), 1)}
+      ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? e.desc : ''), 1)}
+      ${row('تێبینی', esc(note), 1)}
+    </div>
+    <footer><div>${isIn ? 'واژووی وەرگر' : 'واژووی پارەدەر'}<i></i><small>${esc(e.by || '')}</small></div><div>${isIn ? 'واژووی پارەدەر' : 'واژووی وەرگر'}<i></i></div><div>مۆر<i></i></div></footer>
+  </section>`;
+  return `<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><title>${esc(no)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;line-height:1.45;background:#fff;color:#111;font-family:'Noto Sans Arabic',Tahoma,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;display:flex;flex-direction:column}
+.inv{height:99mm;padding:5mm 10mm 4mm;display:flex;flex-direction:column;gap:1.6mm;border-bottom:1px dashed #999;font-size:10pt;overflow:hidden}
+.inv:last-child{border-bottom:0}
+header{display:flex;align-items:center;justify-content:space-between;gap:6mm;border-bottom:2px solid #1b64be;padding-bottom:1.5mm}
+.logo{width:26mm;height:14mm;border:1px dashed #9aa5b1;border-radius:2mm;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7pt;color:#7b8794;line-height:1.3}
+.ttl{text-align:center;flex:1}
+h1{margin:0;font-size:14pt;color:#1b64be;line-height:1.25}
+.sub{font-size:8.5pt;color:#555}
+.copy{display:inline-block;margin-top:1mm;font-size:8pt;background:#eef3fb;color:#1b64be;border-radius:10px;padding:0 3mm}
+.meta{display:flex;justify-content:space-between;font-size:10pt}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.8mm 8mm;align-content:start}
+.r{display:flex;align-items:baseline;gap:2mm;border-bottom:1px dotted #bbb;padding:0 0 .3mm;min-width:0;line-height:1.55}
+.r span{color:#555;white-space:nowrap}
+.r b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.r.f{grid-column:1/-1}
+.line{display:inline-block;width:40mm}
+footer{margin-top:auto;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8mm;font-size:9pt;color:#555;text-align:center}
+footer i{display:block;border-bottom:1px solid #666;height:8mm}
+footer small{display:block;font-size:7.5pt}
+@media screen{body{background:#e5e7eb}.page{margin:10px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15)}}
+</style></head><body><div class="page">${copies.map(one).join('')}</div></body></html>`;
+}
+function printInvoice(e) {
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.append(fr);
+  const d = fr.contentDocument; d.open(); d.write(invoiceHTML(e)); d.close();
+  const go = () => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); };
+  const ready = () => (d.fonts && d.fonts.ready ? Promise.race([d.fonts.ready, new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => setTimeout(go, 150));
+  if (d.readyState === 'complete') ready(); else fr.onload = ready;
+}
+
 /* ---------------- quick search (front desk) ---------------- */
 const normDigits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const normTxt = s => normDigits(s).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ةه]/g, 'ە').replace(/\s+/g, ' ').trim();
@@ -804,6 +887,7 @@ function entry(v, preUnit) {
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
     <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
     <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option>Cash</option><option>FIB</option><option>Other transfer</option></select></div>
+    <div class="field full"><label for="fWho" id="fWhoLab">Received from</label><input id="fWho" autocomplete="off" placeholder="Name for the printed receipt"></div>
     <div class="field full"><label for="fDesc">Description</label><input id="fDesc" autocomplete="off" placeholder="Filled in for you; edit if needed"></div>
     <div class="field full"><label for="fNote">Note</label><input id="fNote" autocomplete="off" placeholder="Why the amount differs, who paid, etc."></div>
     <div class="msgs full" id="fMsgs" aria-live="polite"></div>
@@ -827,6 +911,8 @@ function entry(v, preUnit) {
     const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
     const needsUnit = dir === 'In' && UNIT_CATS.includes(cat);
     f('monField').hidden = !(dir === 'In' && (cat === 'Service fee' || cat === 'Electricity'));
+    f('fWhoLab').textContent = t(dir === 'In' ? 'Received from' : 'Paid to');
+    if (!f('fWho').dataset.touched) f('fWho').value = dir === 'In' && u && u.resident ? u.resident : '';
     f('aptField').querySelector('label').textContent = t(needsUnit ? 'Apartment' : 'Apartment (optional)');
     f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || t('no resident on file'))}</span>${u.billable ? ' · ' + t('owes {x} service', {x:fmt(u.svcOwed)}) : ''}${u.elecBal > 0 ? ' · ' + t('{x} electricity', {x:fmt(u.elecBal)}) : ''}` : uid ? `<span style="color:var(--bad-text)">${t('Not a known apartment')}</span>` : '';
     const ms = selMonths();
@@ -873,7 +959,8 @@ function entry(v, preUnit) {
   ['fCat','fUnit','fAmt','fRec'].forEach(id => f(id).addEventListener('input', update));
   f('fMonths').addEventListener('change', update);
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
-  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; f('fDate').value = todayISO(); update(); }));
+  f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
+  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; f('fDate').value = todayISO(); update(); }));
   f('ef').addEventListener('submit', e => {
     e.preventDefault();
     const r = validate(true);
@@ -883,14 +970,20 @@ function entry(v, preUnit) {
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
-      receipt:f('fRec').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
-    saveEntries(all); build(); updateBadges(); toast('Saved'); f('ef').reset(); drawPend();
+      receipt:f('fRec').value.trim() || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
+    const saved = all[all.length - 1];
+    saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
+    setTimeout(() => {
+      f('fMsgs').innerHTML = `<div class="msg good" style="display:flex;align-items:center;justify-content:space-between;gap:10px">${t('Saved')}<button class="btn primary sm" type="button" id="printLast">${t('Print receipt')}</button></div>`;
+      f('printLast').onclick = () => printInvoice(saved);
+    }, 30);
   });
   function drawPend() {
     const all = entries();
     f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th>By</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
-      ${all.map((e, i) => `<tr><td style="white-space:nowrap">${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
+      ${all.map((e, i) => `<tr><td style="white-space:nowrap">${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="4">${t('{n} entries', {n:all.length})}</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
+    $$('[data-print]', v).forEach(b => b.onclick = () => printInvoice(entries()[+b.dataset.print]));
     $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
   }
   f('exBtn').onclick = () => { const all = entries(); if (!all.length) return toast('Nothing to download.');

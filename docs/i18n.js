@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Received from':'وەرگیرا لە','Paid to':'درا بە','Name for the printed receipt':'ناو بۆ پسوولەی چاپکراو','Print receipt':'چاپکردنی پسوولە',
     'Find an apartment: number, name, phone or car plate':'شوقە بدۆزەرەوە: ژمارە، ناو، تەلەفۆن یان ژمارەی ئۆتۆمبێل','Find an apartment':'شوقە بدۆزەرەوە','Owes {x}':'قەرزی {x}','Paid up':'هەمووی داوە','Not lived in':'نیشتەجێی تێدا نییە','No apartment matches.':'هیچ شوقەیەک نەدۆزرایەوە.',
     'Share dashboard':'هاوبەشکردنی داشبۆرد','Dashboard link':'بەستەری داشبۆرد','Dashboard summary':'پوختەی داشبۆرد','Fees owed up to {m}':'قەرز تا {m}','Shared by {n}':'نێردراوە لەلایەن {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'هەرکەسێک ئەم بەستەرەی هەبێت تەنها پوختەیەکی ئەم داشبۆردە دەبینێت بەپێی ئەمڕۆ (کۆی گشتی، هێڵکاری و ژمارەی شوقەکان، بێ ناو و ژمارەی تەلەفۆن). بە تایبەتی بینێرە.',
@@ -56,7 +57,7 @@ window.I18N = {
     'Meter':'میتەر','Fee difference':'جیاوازی کرێ','Paid twice?':'دوو جار دراوە؟','Not in the cash book':'لە دەفتەری پارەدا نییە','Status ':'دۆخ','Contact':'پەیوەندی','Units sheet':'شیتی شوقەکان',
     // cash book
     'Every line of the daily cash book, cleaned, plus new entries made on the website.':'هەموو دێڕەکانی دەفتەری پارەی ڕۆژانە، ڕێکخراو، لەگەڵ تۆمارە نوێیەکانی ماڵپەڕ.',
-    'Search description or apartment':'گەڕان: وەسف یان شوقە','All categories':'هەموو جۆرەکان','In and out':'هاتوو و ڕۆیشتوو','Money in':'پارەی هاتوو','Money out':'پارەی ڕۆیشتوو','No amount':'بێ بڕ','Flagged only':'تەنها کێشەدارەکان','Download Excel':'داگرتنی ئێکسڵ',
+    'Search description or apartment':'گەڕان: وەسف یان شوقە','All categories':'هەموو جۆرەکان','In and out':'هاتوو و ڕۆیشتوو','Money in':'پارەوەرگرتن','Money out':'پارەدان','No amount':'بێ بڕ','Flagged only':'تەنها کێشەدارەکان','Download Excel':'داگرتنی ئێکسڵ',
     '{n} lines':'{n} دێڕ','Source':'سەرچاوە','website':'ماڵپەڕ','No lines match.':'هیچ دێڕێک نەدۆزرایەوە.','Previous page':'لاپەڕەی پێشوو','Next':'دواتر','Page {a} of {b}':'لاپەڕە {a} لە {b}',
     // entry
     'Type each receipt as it happens; it is counted straight away.':'هەر پسوولەیەک لە کاتی خۆیدا تۆمار بکە؛ یەکسەر دەژمێردرێت.','Entries are encrypted and saved online, so every device sees them.':'تۆمارەکان بە نهێنی (encrypted) لە ئینتەرنێت پاشەکەوت دەکرێن، هەموو ئامێرەکان دەیانبینن.',
@@ -101,6 +102,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Received from':'استلم من','Paid to':'دُفع إلى','Name for the printed receipt':'الاسم لوصل الطباعة','Print receipt':'طباعة الوصل',
     'Find an apartment: number, name, phone or car plate':'ابحث عن شقة: الرقم أو الاسم أو الهاتف أو رقم السيارة','Find an apartment':'ابحث عن شقة','Owes {x}':'مستحق {x}','Paid up':'مدفوع بالكامل','Not lived in':'غير مسكونة','No apartment matches.':'لا توجد شقة مطابقة.',
     'Share dashboard':'مشاركة لوحة المعلومات','Dashboard link':'رابط لوحة المعلومات','Dashboard summary':'ملخص لوحة المعلومات','Fees owed up to {m}':'المستحق حتى {m}','Shared by {n}':'أرسله {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'من لديه هذا الرابط يرى ملخصاً للقراءة فقط من لوحة المعلومات حسب تاريخ اليوم (المجاميع والرسوم البيانية وأرقام الشقق، بدون أسماء أو هواتف). أرسله بشكل خاص.',
