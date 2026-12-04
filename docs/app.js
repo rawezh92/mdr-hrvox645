@@ -454,6 +454,89 @@ function followUp(v) {
     <p class="note small">${t('Check the apartment page before calling: payments typed today are already counted, but receipts not yet entered are not. Free and VIP apartments are not listed.')}</p>`));
 }
 
+/* ---------------- monthly close: one-page report for head office ---------------- */
+function monthSnap(m) {   // amounts and apartment counts only, no names or phones (safe for a share link)
+  const o = M.byMonth[m] || {inc:0, exp:0, incCat:{}, expCat:{}};
+  const cats = obj => Object.entries(obj).filter(([k, v]) => v > 0 && !/carry-over|Head office/.test(k)).sort((a, b) => b[1] - a[1]);
+  const sv = M.unitList.filter(u => u.billable && u.svc[m] && u.svcDue.includes(m));
+  const el = M.unitList.filter(u => u.el[m]);
+  const cnt = COUNTS.filter(c => (c.at || '').slice(0, 7) === m);
+  const tx = M.tx.filter(x => x.month === m);
+  const owe = owingList();
+  return {kind:'month', v:1, month:m, asof:todayISO(), by:ME && ME.name,
+    inc:cats(o.incCat), exp:cats(o.expCat), carry:o.incCat['Monthly carry-over'] || 0, hq:o.incCat['Head office transfer'] || 0,
+    svc:{n:sv.length, paid:sv.filter(u => u.svc[m].status !== 'due').length, billed:sv.reduce((a, u) => a + u.svc[m].exp, 0), unpaid:sv.filter(u => u.svc[m].status === 'due').reduce((a, u) => a + u.svc[m].exp, 0)},
+    el:{n:el.length, paid:el.filter(u => u.el[m].status !== 'due').length, billed:el.reduce((a, u) => a + u.el[m].exp, 0), unpaid:el.filter(u => u.el[m].status === 'due').reduce((a, u) => a + u.el[m].exp, 0), est:el.filter(u => u.el[m].est).length,
+      kwh:el.reduce((a, u) => a + (u.el[m].kwh || 0), 0), phone:READINGS.filter(r => r.month === m && r.status === 'approved').length},
+    owed:{svc:M.unitList.reduce((a, u) => a + (u.billable ? Math.max(0, u.svcOwed) : 0), 0), el:M.unitList.reduce((a, u) => a + Math.max(0, u.elecBal), 0), more1:owe.length, more1Amt:owe.reduce((a, x) => a + x.svc + x.el, 0)},
+    counts:{n:cnt.length, short:cnt.filter(c => c.diff < 0).reduce((a, c) => a - c.diff, 0), over:cnt.filter(c => c.diff > 0).reduce((a, c) => a + c.diff, 0), out:cnt.reduce((a, c) => a + (c.out || 0), 0)},
+    writeOff:tx.reduce((a, x) => a + (+x.writeOff || 0), 0), notInBook:tx.filter(x => x.local).length, flagged:tx.filter(x => x.flags && !x.local).length,
+    lived:M.unitList.filter(u => u.lived).length};
+}
+function drawMonth(box, st) {
+  const inc = st.inc.reduce((a, x) => a + x[1], 0), exp = st.exp.reduce((a, x) => a + x[1], 0), net = inc - exp;
+  const rows = (list, sign) => list.map(([k, v]) => `<tr><td>${esc(t(k))}</td><td class="n">${sign}${fmt(v)}</td></tr>`).join('') || `<tr><td class="faint">${t('None')}</td><td></td></tr>`;
+  const r = (a, b) => b ? pct(a / b) : '—';
+  box.innerHTML = `<article class="mrep">
+    <header class="mrep-h"><span class="logo" aria-hidden="true"></span><div><h1>${t('Monthly report')} · ${esc(mLabel(st.month))}</h1><p class="muted small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Prepared {d}', {d:st.asof})}${st.by ? ' · ' + esc(st.by) : ''}</p></div></header>
+    <section class="mrep-kpi">
+      <div><span>${t('Income')}</span><b>${fmt(inc)}</b></div><div><span>${t('Expenses')}</span><b>${fmt(exp)}</b></div>
+      <div class="${net < 0 ? 'neg' : 'pos'}"><span>${t('Net')}</span><b>${net < 0 ? '−' : '+'}${fmt(Math.abs(net))}</b></div>
+      <div><span>${t('Owed now (all months)')}</span><b>${fmt(st.owed.svc + st.owed.el)}</b></div>
+    </section>
+    <div class="mrep-2">
+      <section><h2>${t('Income')}</h2><table>${rows(st.inc, '')}<tr class="tot"><td>${t('Total')}</td><td class="n">${fmt(inc)}</td></tr></table>
+        ${st.carry || st.hq ? `<p class="small faint">${t('Not counted as income')}: ${st.carry ? t('carry-over {x}', {x:fmt(st.carry)}) : ''}${st.carry && st.hq ? ' · ' : ''}${st.hq ? t('from head office {x}', {x:fmt(st.hq)}) : ''}</p>` : ''}</section>
+      <section><h2>${t('Expenses')}</h2><table>${rows(st.exp, '')}<tr class="tot"><td>${t('Total')}</td><td class="n">${fmt(exp)}</td></tr></table></section>
+    </div>
+    <div class="mrep-2">
+      <section><h2>${t('Service fees for this month')}</h2><table>
+        <tr><td>${t('Apartments charged')}</td><td class="n">${st.svc.n}</td></tr>
+        <tr><td>${t('Paid')}</td><td class="n">${st.svc.paid} (${r(st.svc.paid, st.svc.n)})</td></tr>
+        <tr><td>${t('Billed')}</td><td class="n">${fmt(st.svc.billed)}</td></tr>
+        <tr><td>${t('Still unpaid')}</td><td class="n bad">${fmt(st.svc.unpaid)}</td></tr></table></section>
+      <section><h2>${t('Electricity for this month')}</h2><table>
+        <tr><td>${t('Bills')}</td><td class="n">${st.el.n}${st.el.est ? ' (' + t('{n} estimated', {n:st.el.est}) + ')' : ''}</td></tr>
+        <tr><td>${t('Paid')}</td><td class="n">${st.el.paid} (${r(st.el.paid, st.el.n)})</td></tr>
+        <tr><td>${t('Billed')}</td><td class="n">${fmt(st.el.billed)} · ${fmt(st.el.kwh)} kWh</td></tr>
+        <tr><td>${t('Still unpaid')}</td><td class="n bad">${fmt(st.el.unpaid)}</td></tr></table></section>
+    </div>
+    <div class="mrep-2">
+      <section><h2>${t('Owed now')}</h2><table>
+        <tr><td>${t('Service fees')}</td><td class="n">${fmt(st.owed.svc)}</td></tr>
+        <tr><td>${t('Electricity')}</td><td class="n">${fmt(st.owed.el)}</td></tr>
+        <tr><td>${t('Apartments owing more than one month')}</td><td class="n">${st.owed.more1} · ${fmt(st.owed.more1Amt)}</td></tr></table></section>
+      <section><h2>${t('Checks')}</h2><table>
+        <tr><td>${t('Shift cash counts')}</td><td class="n">${st.counts.n}${st.counts.short ? ' · ' + t('short {x}', {x:fmt(st.counts.short)}) : ''}${st.counts.over ? ' · ' + t('over {x}', {x:fmt(st.counts.over)}) : ''}</td></tr>
+        <tr><td>${t('Cash handed over (from counts)')}</td><td class="n">${fmt(st.counts.out)}</td></tr>
+        <tr><td>${t('Small remainders written off')}</td><td class="n">${fmt(st.writeOff)}</td></tr>
+        <tr><td>${t('Entries not yet in the cash book')}</td><td class="n">${st.notInBook}</td></tr>
+        <tr><td>${t('Cash book lines flagged')}</td><td class="n">${st.flagged}</td></tr></table></section>
+    </div>
+    <footer class="mrep-sign"><div>${t('Prepared by')}<i></i><b>${esc(st.by || '')}</b></div><div>${t('Checked by')}<i></i><b>&nbsp;</b></div><div>${t('Head office')}<i></i><b>&nbsp;</b></div></footer>
+  </article>`;
+}
+function closeView(v) {
+  const ms = M.months.filter(m => M.byMonth[m] && (M.byMonth[m].inc || M.byMonth[m].exp));
+  if (!S.closeM || !ms.includes(S.closeM)) S.closeM = ms[ms.length - 1];
+  v.append(h(`<div class="head no-print"><div><h1>Monthly report</h1><p>A one-page summary of the month for head office: money in and out, collection, what is still owed, and checks. Print it or send a private link.</p></div><div class="toolbar" id="tb"></div></div>`));
+  const tb = $('#tb', v), sel = document.createElement('select'); sel.className = 'btn sm';
+  sel.innerHTML = ms.map(m => `<option value="${m}" ${m === S.closeM ? 'selected' : ''}>${esc(mLabel(m))}</option>`).join('');
+  sel.onchange = () => { S.closeM = sel.value; render(); };
+  tb.append(sel, h(`<button class="btn sm" id="mrPrint" type="button">🖨 ${t('Print')}</button><button class="btn primary sm" id="mrShare" type="button">${t('Link for head office')}</button>`));
+  const sh = document.createElement('div'); sh.className = 'no-print'; v.append(sh);
+  const box = document.createElement('div'); v.append(box);
+  const st = monthSnap(S.closeM); drawMonth(box, st);
+  if (S.closeM >= todayISO().slice(0, 7)) box.prepend(h(`<p class="msg warn no-print">${t('This month is not over yet. Numbers will change.')}</p>`));
+  $('#mrPrint', v).onclick = () => window.print();
+  $('#mrShare', v).onclick = async e => {
+    e.target.disabled = true;
+    try { shareCard(sh, t('Private link for head office'), t('Anyone with this link sees this report (amounts and counts only, no names or phone numbers). The numbers stay as they are today.'), await putShare(st)); }
+    catch (err) { console.error(err); toast(t('Could not make the link. Check the connection.')); }
+    e.target.disabled = false;
+  };
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -732,9 +815,10 @@ async function statementView(code) {
     const key = await crypto.subtle.importKey('raw', unb64url(k), 'AES-GCM', false, ['decrypt']);
     st = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(rows[0].iv)}, key, b64(rows[0].payload))));
   } catch (err) { console.error(err); box.innerHTML = `<div class="card empty">${t('This link is not valid.')}</div>`; return; }
-  if (st.kind === 'dash') box.classList.add('wide');
+  if (st.kind === 'dash' || st.kind === 'month') box.classList.add('wide');
   const draw = () => {
     if (st.kind === 'dash') return drawDash(box, st);
+    if (st.kind === 'month') { drawMonth(box, st); box.querySelector('.mrep-h').append(h(`<select class="lang-pick no-print" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select>`)); box.append(h(`<p class="no-print" style="text-align:center"><button class="btn sm" onclick="print()">🖨 ${t('Print')}</button></p>`)); applyLang(); return; }
     const total = st.svcOwed + st.elOwed;
     const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
     const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
@@ -899,7 +983,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
