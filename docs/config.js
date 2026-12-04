@@ -1,2 +1,2 @@
-// Shared online store for entries (Supabase). Leave empty to keep entries in the browser only.
-window.ST_SYNC = { url: '', key: '' };
+// Shared online store for entries (Supabase). The publishable key is meant to be public.
+window.ST_SYNC = { url: 'https://onloworohuzeuqtdacie.supabase.co', key: 'sb_publishable_VwzXJVxI34_haZkQEMlRAg_FfUNfgiv' };
