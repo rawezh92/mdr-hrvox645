@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Big charging card, new (first time)':'کارتی شەحنی گەورە، نوێ (یەکەم جار)','Big charging card, refill (empty card returned)':'کارتی شەحنی گەورە، گۆڕینەوە (کارتی بەتاڵ گەڕێنرایەوە)',
     'Charging card, new (first time)':'کارتی شەحن، نوێ (یەکەم جار)','Charging card, refill (empty card returned)':'کارتی شەحن، گۆڕینەوە (کارتی بەتاڵ گەڕێنرایەوە)',
     'EV charging card':'کارتی شەحنی ئۆتۆمبێل','Charging card 25,000':'کارتی شەحن 25,000','Charging card 75,000':'کارتی شەحن 75,000',
     'Gas card + LPG (new resident)':'کارتی غاز + LPG (نیشتەجێی نوێ)',
@@ -115,6 +116,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Big charging card, new (first time)':'بطاقة شحن كبيرة جديدة (أول مرة)','Big charging card, refill (empty card returned)':'بطاقة شحن كبيرة، تبديل (إرجاع البطاقة الفارغة)',
     'Charging card, new (first time)':'بطاقة شحن جديدة (أول مرة)','Charging card, refill (empty card returned)':'بطاقة شحن، تبديل (إرجاع البطاقة الفارغة)',
     'EV charging card':'بطاقة شحن السيارة','Charging card 25,000':'بطاقة شحن 25,000','Charging card 75,000':'بطاقة شحن 75,000',
     'Gas card + LPG (new resident)':'بطاقة غاز + LPG (ساكن جديد)',
