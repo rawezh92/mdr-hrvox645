@@ -417,6 +417,43 @@ function countView(v) {
   };
 }
 
+/* ---------------- follow-up: apartments owing more than one month ---------------- */
+const waPhone = p => { const d = String(p || '').replace(/\D/g, '').replace(/^(00)?964/, '').replace(/^0/, ''); return /^7\d{9}$/.test(d) ? '964' + d : null; };   // Iraqi mobiles: 7xx xxx xxxx
+function owingList() {
+  return M.unitList.filter(u => !u.special || u.special.type !== 'free').map(u => {
+    const sm = u.billable ? u.svcUnpaidMonths.slice().sort() : [], em = u.elecUnpaidMonths.slice().sort();
+    const months = new Set([...sm, ...em]);
+    return {u, sm, em, n:months.size, svc:u.billable ? Math.max(0, u.svcOwed) : 0, el:Math.max(0, u.elecBal)};
+  }).filter(x => x.n >= 2 && x.svc + x.el > 0).sort((a, b) => (b.svc + b.el) - (a.svc + a.el));
+}
+function waText(x) {   // Kurdish, polite (the team is generous with residents)
+  const u = x.u, ml = ms => ms.filter(m => m !== 'old').map(m => kd(+m.slice(5, 7))).join('، ');
+  const parts = [];
+  if (x.svc) parts.push(`خزمەتگوزاری (مانگی ${ml(x.sm)}): ${kd(fmt(x.svc))} دینار`);
+  if (x.el) parts.push(`کارەبا${x.em.filter(m => m !== 'old').length ? ` (مانگی ${ml(x.em)})` : ''}${x.em.includes('old') ? ' + قەرزی کۆنی پێش مانگی ٦' : ''}: ${kd(fmt(x.el))} دینار`);
+  return `سڵاو${u.resident ? ' بەڕێز ' + u.resident : ''}،\nئێمە سێرڤیس تایمزین لە قەیوان میرادۆر. بۆ شوقەی ${u.id} ئەم بڕانە ماون:\n${parts.join('\n')}\nکۆی گشتی: ${kd(fmt(x.svc + x.el))} دینار.\nتکایە کاتێک بۆت گونجا سەردانی ئۆفیسی سێرڤیس تایمز بکە. ئەگەر پێشتر پارەت داوە، تکایە ئاگادارمان بکەرەوە بۆ ئەوەی ڕاستی بکەینەوە. سوپاس.`;
+}
+function followUp(v) {
+  const all = owingList(), F = S.follow || (S.follow = {b:'all', what:'all'});
+  const list = all.filter(x => (F.b === 'all' || x.u.building === F.b) && (F.what === 'all' || (F.what === 'svc' ? x.svc > 0 : F.what === 'el' ? x.el > 0 : !waPhone(x.u.phone))));
+  const tot = list.reduce((a, x) => a + x.svc + x.el, 0);
+  v.append(h(`<div class="head"><div><h1>Follow up</h1><p>Apartments that owe more than one month (service fee and electricity together). Call or send a WhatsApp message; the message is written in Kurdish and you can change it before sending.</p></div><div class="toolbar" id="tb"></div></div>`));
+  const tb = $('#tb', v);
+  tb.append(seg([['all', t('All')], ['B', 'B'], ['C', 'C']], F.b, x => { F.b = x; render(); }));
+  tb.append(seg([['all', t('Everything')], ['svc', t('Service fee')], ['el', t('Electricity')], ['nophone', t('No phone')]], F.what, x => { F.what = x; render(); }));
+  v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('Apartments')}</div><div class="value">${list.length}</div><div class="sub">${t('{n} have no usable phone number', {n:list.filter(x => !waPhone(x.u.phone)).length})}</div></div>
+    <div class="card kpi"><div class="label">${t('Owed by them')}</div><div class="value" style="color:var(--bad-text)">${fmtK(tot)}<small>IQD</small></div></div>
+    <div class="card kpi"><div class="label">${t('Months owed')}</div><div class="value">${list.reduce((a, x) => a + x.n, 0)}</div></div></div>`));
+  if (!list.length) { v.append(h(`<p class="muted" style="margin-top:14px">${t('Nobody here.')}</p>`)); return; }
+  v.append(h(`<div class="card flush" style="margin-top:14px"><div class="tbl-wrap"><table class="fu"><thead><tr><th>${t('Apt')}</th><th>${t('Resident')}</th><th>${t('Months owed')}</th><th class="n">${t('Service owed')}</th><th class="n">${t('Electricity owed')}</th><th class="n">${t('Total')}</th><th>${t('Contact')}</th></tr></thead><tbody>
+    ${list.map(x => { const ph = waPhone(x.u.phone); return `<tr><td><a href="#/unit/${x.u.id}"><b>${x.u.id}</b></a></td><td class="rtl">${esc(x.u.resident || '—')}<div class="faint small" dir="ltr">${esc(x.u.phone || '')}</div></td>
+      <td class="small">${x.sm.length ? `<span class="pill">${t('Service')}: ${x.sm.map(mShort).join(', ')}</span> ` : ''}${x.em.length ? `<span class="pill">⚡ ${x.em.map(mShort).join(', ')}</span>` : ''}</td>
+      <td class="n">${x.svc ? fmt(x.svc) : '—'}</td><td class="n">${x.el ? fmt(x.el) : '—'}</td><td class="n"><b>${fmt(x.svc + x.el)}</b></td>
+      <td class="fu-act">${ph ? `<a class="btn sm" href="tel:+${ph}" title="${esc(t('Call'))}">📞 ${t('Call')}</a><a class="btn sm wa" href="https://wa.me/${ph}?text=${encodeURIComponent(waText(x))}" target="_blank" rel="noopener" title="WhatsApp">💬 WhatsApp</a>` : `<span class="pill warn">${t(x.u.phone ? 'Check the phone number' : 'No phone')}</span>`}</td></tr>`; }).join('')}
+    </tbody></table></div></div>
+    <p class="note small">${t('Check the apartment page before calling: payments typed today are already counted, but receipts not yet entered are not. Free and VIP apartments are not listed.')}</p>`));
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -862,7 +899,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');

@@ -315,3 +315,9 @@ tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);
 #ccf > label{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 #ccf > label input{padding:8px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
 body[data-role=viewer] a[data-r=count]{display:none!important}
+
+/* follow up */
+.fu-act{white-space:nowrap}.fu-act .btn+.btn{margin-inline-start:6px}
+.btn.wa{border-color:#25d366;color:#128c4a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.wa{color:#5fd88a}}
+:root[data-theme=dark] .btn.wa{color:#5fd88a}
