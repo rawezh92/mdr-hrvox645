@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Gas card + LPG (new resident)':'کارتی غاز + LPG (نیشتەجێی نوێ)',
     'Not charged (VIP). Shown in case it is collected one day.':'پارەی لێ وەرناگیرێت (VIP). پیشان دراوە ئەگەر ڕۆژێک وەربگیرێت.','Not charged (VIP). Would be {x} IQD for {n} months to {m}.':'پارەی لێ وەرناگیرێت (VIP). دەبووە {x} دینار بۆ {n} مانگ تا {m}.','Not included: {x} IQD not charged to {n} VIP apartments':'تێدا نییە: {x} دینار کە لە {n} شوقەی VIP وەرناگیرێت',
     'Gas card (new)':'کارتی غاز (نوێ)','Gas card (replacement for a lost card)':'کارتی غاز (لەبری کارتی ونبوو)','cards':'کارت','{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.':'{u} پێشتر کارتی غازی کڕیوە. ئەگەر ون بووبێت، نرخی کارتی نوێ 20,000 دینارە.',
     'Price list':'لیستی نرخ','From':'لە','Price (IQD)':'نرخ (دینار)',
@@ -112,6 +113,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Gas card + LPG (new resident)':'بطاقة غاز + LPG (ساكن جديد)',
     'Not charged (VIP). Shown in case it is collected one day.':'معفى (VIP). معروض في حال تحصيله يوماً ما.','Not charged (VIP). Would be {x} IQD for {n} months to {m}.':'معفى (VIP). كان سيكون {x} د.ع عن {n} أشهر حتى {m}.','Not included: {x} IQD not charged to {n} VIP apartments':'غير مشمول: {x} د.ع غير محصّلة من {n} شقق VIP',
     'Gas card (new)':'بطاقة غاز (جديدة)','Gas card (replacement for a lost card)':'بطاقة غاز (بدل ضائع)','cards':'بطاقة','{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.':'{u} اشترى بطاقة غاز سابقاً. إذا ضاعت فسعر البدل 20,000 د.ع.',
     'Price list':'قائمة الأسعار','From':'من','Price (IQD)':'السعر (د.ع)',

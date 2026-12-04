@@ -51,14 +51,16 @@ const store = {
 /* price list with history (Rawezh, 4 Dec 2026). The price on the entry's date is used.
    Dates marked "?" are not confirmed yet. */
 const PRICES = {
-  sticker:   {cat:'Car sticker & charging card', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
-  lpg:       {cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
-  gasCard:   {cat:'LPG gas & gas card', label:'Gas card (new)', unit:'cards', short:'gas card', hist:[['2000-01-01', 40000]]},   // one-time purchase; refills go through the Zenner app as LPG m³
-  gasCardLost:{cat:'LPG gas & gas card', label:'Gas card (replacement for a lost card)', unit:'cards', short:'gas card (lost)', hist:[['2000-01-01', 20000]]},
-  hdInstall: {cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
-  hdOnly:    {cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
+  sticker:   {ku:q => `${kd(q)} ستیکەری ئۆتۆمبێل`, cat:'Car sticker & charging card', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
+  lpg:       {ku:q => `${kd(q)} مەتر LPG`, cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
+  cardLpg:   {cat:'LPG gas & gas card', label:'Gas card + LPG (new resident)', unit:'m³', dec:true, base:'gasCard', per:'lpg', ku:q => `کارتی غاز + ${kd(q)} مەتر LPG`},
+  gasCard:   {ku:q => q > 1 ? `${kd(q)} کارتی غاز` : 'کارتی غاز', cat:'LPG gas & gas card', label:'Gas card (new)', unit:'cards', short:'gas card', hist:[['2000-01-01', 40000]]},   // one-time purchase; refills go through the Zenner app as LPG m³
+  gasCardLost:{ku:() => 'کارتی غاز (لەبری کارتی ونبوو)', cat:'LPG gas & gas card', label:'Gas card (replacement for a lost card)', unit:'cards', short:'gas card (lost)', hist:[['2000-01-01', 20000]]},
+  hdInstall: {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس لەگەڵ دانان`, cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
+  hdOnly:    {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس بەبێ دانان`, cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
 };
-const priceOn = (k, date) => { let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
+const itemTotal = (k, q, date) => { const x = PRICES[k]; return x.base ? priceOn(x.base, date) + Math.round(q * priceOn(x.per, date)) : Math.round(q * priceOn(k, date)); };
+const priceOn = (k, date) => { if (PRICES[k].base) return priceOn(PRICES[k].per, date); let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
 const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
 const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker & charging card','Installation & small jobs','Cleaning & laundry'];
 const CAT_COLORS = {}; // assigned in fixed order on first use
@@ -503,6 +505,10 @@ function kuWords(n) {   // whole numbers to Sorani words, e.g. 115000 -> سەد 
   if (n) parts.push(under1000(n));
   return parts.join(' و ');
 }
+/* Kurdish written in Latin letters in old cash-book descriptions, shown in Kurdish script (the data itself is not changed) */
+const KU_WORDS = {bo:'بۆ',ba:'بە',la:'لە',w:'و',aw:'ئەو',awe:'ئەوە',yak:'یەک',hamu:'هەموو',kak:'کاک',xadamat:'خزمەتگوزاری',xadamaty:'خزمەتگوزاری',xzmat:'خزمەت',xzmatguzari:'خزمەتگوزاری',karaba:'کارەبا',karabay:'کارەبای',kareba:'کارەبا',mangi:'مانگی',mangy:'مانگی',mange:'مانگی',mang:'مانگ',mangakan:'مانگەکان',paray:'پارەی',para:'پارە',qarz:'قەرز',qarzi:'قەرزی',kon:'کۆن',hazar:'هەزار',kart:'کارت',karty:'کارتی',karti:'کارتی',cardi:'کارتی',carti:'کارتی',xaz:'غاز',ghaz:'غاز',gaz:'غاز',gass:'غاز',sayara:'سەیارە',sticker:'ستیکەر',stekary:'ستیکەری',stikar:'ستیکەر',krekar:'کرێکار',krekari:'کرێکاری',krey:'کرێی',kreyi:'کرێی',rozh:'ڕۆژ',xol:'خۆڵ',xoll:'خۆڵ',baxawan:'باخەوان',baxcha:'باخچە',hadeqa:'حەدیقە',hadiqa:'حەدیقە',xawen:'خاوەن',shuqa:'شوقە',shuqay:'شوقەی',banzin:'بەنزین',banzen:'بەنزین',bastani:'بەستنی',bastany:'بەستنی',bastn:'بەستن',bastni:'بەستنی',bastny:'بەستنی',ghasala:'غەسالە',gasala:'غەسالە',xzmatguzary:'خزمەتگوزاری',wasl:'وەسڵ',xwardn:'خواردن',xwardnawa:'خواردنەوە',pedaweste:'پێداویستی',pedawesty:'پێداویستی',pedawesti:'پێداویستی',xalat:'خەڵات',pak:'پاک',pakrdnawa:'پاککردنەوە',pakkrdnawa:'پاککردنەوە',krdnaway:'کردنەوەی',krdni:'کردنی',alaga:'عەلاگە',alagay:'عەلاگەی',shex:'شێخ',darga:'دەرگا',daftar:'دەفتەر',tankari:'تانکەری',companyay:'کۆمپانیای',jyawaz:'جیاواز',kesy:'کیسی',kisi:'کیسی'};
+const kuDesc = s => String(s || '').replace(/[A-Za-z]+/g, w => KU_WORDS[w.toLowerCase()] || w);
+const descCell = s => { const k = kuDesc(s); return k === String(s || '') ? esc(s) : `<span title="${esc(s)}">${esc(k)}</span>`; };
 const KU = k => (window.I18N.ckb && window.I18N.ckb[k]) || k;
 function invoiceHTML(e) {
   const u = e.unit && M.units.get(e.unit);
@@ -532,7 +538,7 @@ function invoiceHTML(e) {
       ${row('بە نووسین', kuWords(amt) + ' دینار', 1)}
       ${row('بابەت', esc(KU(e.item && PRICES[e.item] ? PRICES[e.item].label : e.cat)) + (e.item && e.qty ? ' · ' + kd(e.qty) + ' ' + KU(PRICES[e.item].unit) : '') + (oldDebt ? ' · قەرزی کۆن (پێش مانگی ٦)' : '') + (months ? ' · مانگی ' + months : ''), 1)}
       ${row('باقی وەرنەگیراو', e.writeOff ? n(e.writeOff) + ' دینار (لێخۆشبوون)' : '', 1)}
-      ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? e.desc : ''), 1)}
+      ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? kuDesc(e.desc) : ''), 1)}
       ${row('تێبینی', esc(note), 1)}
     </div>
     <footer><div>${isIn ? 'وەرگر (سێرڤیس تایمز)' : 'پارەدەر (سێرڤیس تایمز)'}<i></i><b>${esc(staff)}</b></div><div>${isIn ? 'پارەدەر' : 'وەرگر'}<i></i><b>${esc(other) || '&nbsp;'}</b></div><div>مۆر<i></i><b>&nbsp;</b></div></footer>
@@ -859,7 +865,7 @@ function unitView(v, id) {
   // payments
   const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
-    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${esc(x.desc)}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
   </tbody></table></div></div>`));
 }
 
@@ -893,7 +899,7 @@ function ledger(v) {
     const rows = list.slice(st.page * PAGE, st.page * PAGE + PAGE);
     const th = (k, l, c = '') => `<th data-sort="${k}" class="${c}">${l}${st.sort === k ? `<span class="arr">${st.sdir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
     $('#tw', v).innerHTML = `<table><thead><tr>${th('id','#')}${th('date','Date')}${th('desc','Description')}${th('cat','Category')}${th('unit','Apt')}<th>Months</th>${th('inc','In','n')}${th('exp','Out','n')}<th>Source</th></tr></thead><tbody>
-      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${esc(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
+      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
     </tbody></table>`;
     $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">${t('Previous page')}</button><span>${t('Page {a} of {b}', {a:st.page + 1, b:pages})}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
     $$('#pg button', v).forEach(b => b.onclick = () => { st.page += +b.dataset.p; draw(); card.scrollIntoView({block:'start'}); });
@@ -979,15 +985,15 @@ function entry(v, preUnit) {
     f('itemField').hidden = !items.length;
     if (items.length) {
       const keepItem = f('fItem').dataset.cat === cat ? f('fItem').value : items[0][0]; f('fItem').dataset.cat = cat;
-      const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + fmt(priceOn(k, f('fDate').value)) + ' ' + t('IQD')]).concat(cat === 'HD Box' ? [] : [['', t('Other (card, etc.)')]]);
+      const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + (x.base ? fmt(priceOn(x.base, f('fDate').value)) + ' + ' + fmt(priceOn(x.per, f('fDate').value)) + '/' + t('m³') : fmt(priceOn(k, f('fDate').value))) + ' ' + t('IQD')]).concat(cat === 'HD Box' ? [] : [['', t('Other (card, etc.)')]]);
       f('fItem').innerHTML = opts.map(([k, l]) => `<option value="${k}" ${k === keepItem ? 'selected' : ''}>${esc(l)}</option>`).join('');
     }
     const item = items.length && f('fItem').value ? f('fItem').value : null;
     f('qtyField').hidden = !item;
     if (item) f('fQtyLab').textContent = t('How many?') + ' (' + t(PRICES[item].unit) + ')';
     if (item) {
-      const qty = +String(f('fQty').value).replace(',', '.') || 0, price = priceOn(item, f('fDate').value), exp = Math.round(qty * price);
-      hint = t('{q} × {p} = {x} IQD', {q:qty, p:fmt(price), x:fmt(exp)});
+      const qty = +String(f('fQty').value).replace(',', '.') || 0, price = priceOn(item, f('fDate').value), exp = itemTotal(item, qty, f('fDate').value);
+      hint = (PRICES[item].base ? fmt(priceOn(PRICES[item].base, f('fDate').value)) + ' + ' : '') + t('{q} × {p} = {x} IQD', {q:qty, p:fmt(price), x:fmt(exp)});
       f('fAmt').dataset.exp = exp || '';
       if (!f('fAmt').dataset.touched && exp) f('fAmt').value = exp;
     } else
@@ -1003,8 +1009,8 @@ function entry(v, preUnit) {
     else f('fAmt').dataset.exp = '';
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
-      const short = item ? `${+f('fQty').value || 1}${PRICES[item].dec ? 'm3' : ''} ${PRICES[item].short}` : {'Service fee':'xadamat', 'Electricity':'karaba', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'car sticker'}[cat] || cat;
-      f('fDesc').value = dir === 'In' ? `${short}${ms.length ? ' mangi ' + ms.map(m => m === 'old' ? 'qarzi kon' : +m.slice(5)).join('+') : ''}${uid ? ' bo ' + uid : ''}` : '';
+      const short = item ? PRICES[item].ku(+String(f('fQty').value).replace(',', '.') || 1) : {'Service fee':'خزمەتگوزاری', 'Electricity':'کارەبا', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'کارتی ئۆتۆمبێل'}[cat] || KU(cat);
+      f('fDesc').value = dir === 'In' ? `${short}${!f('monField').hidden && ms.length ? ' مانگی ' + ms.map(m => m === 'old' ? 'قەرزی کۆن' : kd(+m.slice(5))).join('+') : ''}${uid ? ' بۆ ' + uid : ''}` : '';
     }
     drawMonths(); validate(false);
   }
@@ -1067,7 +1073,7 @@ function entry(v, preUnit) {
   function drawPend() {
     const all = entries();
     f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th>By</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
-      ${all.map((e, i) => `<tr class="${e.inc ? 'row-in' : 'row-out'}"><td style="white-space:nowrap">${e.inc ? '<span class="dir-dot in">↓</span>' : '<span class="dir-dot out">↑</span>'} ${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
+      ${all.map((e, i) => `<tr class="${e.inc ? 'row-in' : 'row-out'}"><td style="white-space:nowrap">${e.inc ? '<span class="dir-dot in">↓</span>' : '<span class="dir-dot out">↑</span>'} ${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${descCell(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="4">${t('{n} entries', {n:all.length})}</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
     $$('[data-print]', v).forEach(b => b.onclick = () => printInvoice(entries()[+b.dataset.print]));
     $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
@@ -1106,13 +1112,13 @@ function issues(v) {
   html += sec('Service amounts that differ from the fee table', fc.length, `<p class="note">Higher than the table (red) needs checking. Lower is allowed for discounts and part months, but each should be confirmed.</p>` + tbl(['Apartment','Source','Months','Paid','Table','Diff','Note'], fc.map(f => `<tr><td>${ua(f.unit)}</td><td>${esc(f.source)}</td><td>${esc(f.months)}</td><td class="n">${fmt(f.paid)}</td><td class="n">${fmt(f.tableAmount)}</td><td class="n" style="color:${f.diff > 0 ? 'var(--bad-text)' : 'var(--text-2)'};font-weight:600">${f.diff > 0 ? '+' : ''}${fmt(f.diff)}</td><td class="rtl">${esc(f.note || '')}</td></tr>`)), true, 'bad');
   html += sec('Meter readings with problems', mf.length, `<p class="note">Struck-out bills are not charged until the meter is checked.</p>` + tbl(['Apartment','Month','Previous','Current','kWh','Bill','Problem'], mf.map(b => `<tr><td>${ua(b.unit)}</td><td>${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${esc(b.flags)}</td></tr>`)), false);
   html += sec('Old colour sheet disagrees with the cash book (Building B)', cc.length, `<p class="note">The cash book wins unless a receipt says otherwise.</p>` + tbl(['Apartment','What to check'], cc.map(c => `<tr><td>${ua(c.unit)}</td><td>${esc(c.check).replace(/ \| /g, '<br>')}</td></tr>`)), false);
-  html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${esc(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(t.flags)}</span></td></tr>`)), false);
+  html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${descCell(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(t.flags)}</span></td></tr>`)), false);
   const nop = M.unitList.filter(u => u.lived && !u.phone);
   html += sec('Lived in but no resident name or phone', nop.length, tbl(['Apartment','Why we think it is lived in'], nop.map(u => `<tr><td>${ua(u.id)}</td><td>${esc(u.evidence || '')}</td></tr>`)), false);
   html += sec('Missing-data checklist', D.missing.length, tbl(['#','Priority','What is missing','Details','How to find it'], D.missing.map(m => `<tr><td>${m.no}</td><td><span class="pill ${m.priority === 'High' ? 'bad' : m.priority === 'Medium' ? 'warn' : ''}">${esc(m.priority)}</span></td><td class="wrap">${esc(m.what)}</td><td class="wrap small">${esc(m.details || '')}</td><td class="small">${esc(m.how || '')}</td></tr>`)), false, 'info');
   v.append(h(html));
 }
-function lineTxt(id) { const t = M.tx.find(x => String(x.id) === String(id)); return t ? `<span class="faint">#${t.id}</span> ${t.date || ''} · ${esc(t.desc)} · <b>${fmt(t.inc)}</b>` : id; }
+function lineTxt(id) { const t = M.tx.find(x => String(x.id) === String(id)); return t ? `<span class="faint">#${t.id}</span> ${t.date || ''} · ${descCell(t.desc)} · <b>${fmt(t.inc)}</b>` : id; }
 
 /* ---------------- rules ---------------- */
 function settings(v) {
