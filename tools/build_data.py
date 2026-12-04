@@ -124,9 +124,34 @@ if os.environ.get('ST_PLAIN_OUT'):
 # unlocks that key through docs/users.json, so rebuilding the data needs no passwords.
 sys.path.insert(0, os.path.dirname(__file__))
 from keys import load_keys
+from keys import load_rk
 mk, _ek = load_keys()
+rk = load_rk()
+data['readerKey'] = base64.b64encode(rk).decode()   # lets admin and staff open meter readings and photos
+raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
 iv = secrets.token_bytes(12)
 ct = AESGCM(mk).encrypt(iv, gzip.compress(raw, 9), None)
 b64 = lambda x: base64.b64encode(x).decode()
 json.dump(dict(v=2, iv=b64(iv), gz=True, ct=b64(ct)), open(OUT, 'w'))
 print(f'units={len(units)} tx={len(tx)} meter={len(meter)} raw={len(raw)//1024}KB -> {OUT} ({os.path.getsize(OUT)//1024}KB)')
+
+# ---- small file for the meter readers' phone page (meter.html), encrypted with the reader key.
+# Apartment numbers, floors and last readings only: no names, phones or money.
+last = {}
+for b in meter:
+    if b['cur'] is None or not b['month']: continue
+    x = last.setdefault(b['unit'], {'hist': []})
+    x['hist'].append(b)
+mu = []
+for u in units:
+    h = sorted(last.get(u['id'], {'hist': []})['hist'], key=lambda b: b['month'])
+    good = [b['kwh'] for b in h if b['billable'] and b['kwh'] is not None][-3:]
+    lt = h[-1] if h else None
+    mu.append(dict(id=u['id'], b=u['building'], f=u['floor'], m=lt['month'] if lt else None, cur=lt['cur'] if lt else None,
+                   h=[[x['month'], x['cur']] for x in h[-3:]],
+                   avg=round(sum(good) / len(good)) if good else None))
+mraw = json.dumps(dict(built=config['built'], tariff=config['tariff'], units=mu), separators=(',', ':')).encode()
+miv = secrets.token_bytes(12)
+MOUT = os.path.join(os.path.dirname(OUT), 'meter.enc.json')
+json.dump(dict(v=1, iv=b64(miv), gz=True, ct=b64(AESGCM(rk).encrypt(miv, gzip.compress(mraw, 9), None))), open(MOUT, 'w'))
+print(f'meter units={len(mu)} -> {MOUT} ({os.path.getsize(MOUT)//1024}KB)')

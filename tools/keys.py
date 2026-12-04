@@ -10,3 +10,11 @@ def load_keys(create=False):
         json.dump({'mk': base64.b64encode(secrets.token_bytes(32)).decode(), 'ek': base64.b64encode(secrets.token_bytes(32)).decode()}, open(KEYS, 'w'))
     k = json.load(open(KEYS))
     return base64.b64decode(k['mk']), base64.b64decode(k['ek'])
+
+def load_rk():
+    """Reader key: opens the small meter file (no names or money) and the meter readings and photos.
+    Created on first use. Admin and staff get it inside the data file; meter readers get only this key."""
+    k = json.load(open(KEYS))
+    if 'rk' not in k:
+        k['rk'] = base64.b64encode(secrets.token_bytes(32)).decode(); json.dump(k, open(KEYS, 'w'))
+    return base64.b64decode(k['rk'])

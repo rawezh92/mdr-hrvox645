@@ -1,0 +1,2 @@
+{"name":"Service Time · میتەر","short_name":"میتەر","start_url":"meter.html","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#e61d25","dir":"rtl","lang":"ckb",
+ "icons":[{"src":"meter-icon-192.png","sizes":"192x192","type":"image/png"},{"src":"meter-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

@@ -275,3 +275,25 @@ tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);
 .flag-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--warn-soft);color:var(--warn-text);text-decoration:none;font-size:13px}
 .flag-chip.bad{background:var(--bad-soft);color:var(--bad-text)}
 .flag-chip b{font-size:14px}
+
+/* meter readings review */
+.rd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px}
+.rd{display:flex;gap:14px;align-items:flex-start}
+.rd-photo{width:132px;height:132px;flex:none;border-radius:10px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-in;text-align:center;font-size:12px}
+.rd-photo img{width:100%;height:100%;object-fit:cover}
+.rd-photo.zoom{position:fixed;inset:16px;width:auto;height:auto;z-index:60;background:rgba(0,0,0,.88);cursor:zoom-out}
+.rd-photo.zoom img{object-fit:contain}
+.rd-body{flex:1;min-width:0}
+.rd-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rd-top a{color:inherit;font-size:16px}
+.rd-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.rd-nums div{display:flex;flex-direction:column;min-width:0}.rd-nums span,.rd-nums small{font-size:11.5px;color:var(--text-2)}.rd-nums b{font-size:17px;font-variant-numeric:tabular-nums}
+.rd-nums b.neg{color:var(--bad-text)}
+.rd-flags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}.pill.bad{background:var(--bad-soft);color:var(--bad-text)}.pill.good{background:var(--good-soft);color:var(--good-text)}
+.warn-text{color:var(--warn-text)}
+.rd-act{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.rd-act label{display:flex;flex-direction:column;font-size:11.5px;color:var(--text-2);gap:2px}
+.rd-act input,.rd-act select{width:150px;padding:6px 8px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+.sec-h{font-size:15px;margin:6px 0 10px;display:flex;gap:8px;align-items:center}
+@media (max-width:560px){.rd{flex-direction:column}.rd-photo{width:100%;height:200px}.rd-nums{grid-template-columns:repeat(2,1fr)}}

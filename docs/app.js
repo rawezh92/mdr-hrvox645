@@ -221,8 +221,123 @@ function syncPill() {
   if (SYNC_STATE.startsWith('ok-partial')) return `<span id="syncState" class="pill warn">Shared online · ${SYNC_STATE.split(':')[1]} entries made with an older password</span>`;
   return '<span id="syncState" class="pill good">Shared online, all devices</span>';
 }
-setInterval(() => { if (D) syncNow(); }, 60000);
+setInterval(() => { if (D) { syncNow(); loadReadings(); } }, 60000);
 window.addEventListener('online', () => syncNow());
+
+
+/* ---------------- meter readings sent from phones (meter.html) ----------------
+   Encrypted with the reader key, which the data file carries for admin and staff. A reading becomes a bill
+   only after someone approves it here; the meter sheet wins when it already has that month. */
+let RKEY = null, READINGS = [], READ_STATE = 'off';
+const RD_FLAGS = {lower:'Lower than the previous reading', zero:'No use since the previous reading', high:'Much higher than usual', low:'Much lower than usual', gap:'Covers more than one month', nophoto:'No photo'};
+async function rkImport() { if (!RKEY && D && D.readerKey) RKEY = await crypto.subtle.importKey('raw', b64(D.readerKey), 'AES-GCM', false, ['encrypt','decrypt']); return RKEY; }
+async function rDec(iv, p) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(iv)}, RKEY, b64(p)))); }
+async function rEnc(o) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, RKEY, new TextEncoder().encode(JSON.stringify(o))); return {iv:u8b64(iv), payload:u8b64(new Uint8Array(ct))}; }
+async function loadReadings(rerender = true) {
+  if (!SYNC || !await rkImport()) return;
+  try {
+    const rows = await api('GET', 'meter_readings?select=id,iv,payload,status,review_iv,review_payload,created_at&order=created_at.asc');
+    const out = [];
+    for (const r of rows) {
+      try {
+        const p = await rDec(r.iv, r.payload), rv = r.review_payload ? await rDec(r.review_iv, r.review_payload) : null;
+        out.push({...p, ...((rv && rv.fix) || {}), orig:p, review:rv, _id:r.id, status:r.status, created:r.created_at || p.at});
+      } catch {}
+    }
+    const sig = x => JSON.stringify(x.map(r => r._id + r.status + r.cur + r.month)), before = sig(READINGS);
+    READINGS = out; READ_STATE = 'ok';
+    if (rerender && D && sig(READINGS) !== before) { build(); updateBadges(); const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (!['entry', 'readings'].includes(r)) render(); }
+  } catch (err) { console.error(err); READ_STATE = /PGRST205|42P01|does not exist|404/.test(String(err)) ? 'missing' : 'offline'; }
+  updateBadges();
+}
+const billOf = kwh => { let left = kwh, amt = 0; for (const [w, p] of D.config.tariff) { const q = w == null ? left : Math.min(left, w); amt += q * p; left -= q; if (left <= 0) break; } return Math.round(amt); };
+function prevReading(unit, month, skipId) {   // last known meter number before this month (meter sheet, then approved phone readings)
+  let best = null;
+  for (const b of D.meter) if (b.unit === unit && b.cur != null && b.month < month && (!best || b.month >= best.month)) best = {cur:b.cur, month:b.month};
+  for (const r of READINGS) if (r.unit === unit && r.status === 'approved' && r._id !== skipId && r.month < month && (!best || r.month >= best.month)) best = {cur:r.cur, month:r.month};
+  return best;
+}
+function onlineBills() {
+  const sheet = new Map(D.meter.map(b => [b.unit + b.month, b]));
+  const pick = new Map(); for (const r of READINGS) if (r.status === 'approved') pick.set(r.unit + r.month, r);   // newest approved wins
+  const out = [], clash = [];
+  for (const r of [...pick.values()].sort((a, b) => a.month.localeCompare(b.month))) {
+    const sb = sheet.get(r.unit + r.month);
+    if (sb) { if (sb.cur != null && Math.abs(sb.cur - r.cur) > 1) clash.push({unit:r.unit, month:r.month, phone:r.cur, sheet:sb.cur}); continue; }
+    const p = prevReading(r.unit, r.month, r._id), prev = p ? p.cur : r.prev;
+    const kwh = prev != null ? Math.round((r.cur - prev) * 10) / 10 : null, ok = kwh != null && kwh >= 0;
+    out.push({unit:r.unit, month:r.month, prev, cur:r.cur, kwh, bill:ok ? billOf(kwh) : null, billable:ok, online:true, rid:r._id,
+      flags:ok ? null : kwh == null ? 'phone reading with no previous reading' : 'phone reading is lower than the previous one'});
+  }
+  return {out, clash};
+}
+async function photoURL(ph) {
+  const r = await fetch(`${SYNC.url.replace(/\/+$/, '')}/storage/v1/object/meter-photos/${ph.path}`, {headers:{apikey:SYNC.key, Authorization:'Bearer ' + SYNC.key}});
+  if (!r.ok) throw new Error('photo ' + r.status);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(ph.iv)}, RKEY, new Uint8Array(await r.arrayBuffer()));
+  return URL.createObjectURL(new Blob([pt], {type:'image/jpeg'}));
+}
+const PHOTOS = new Map();
+async function review(r, status, fix) {
+  const at = new Date().toISOString();
+  const e = await rEnc({by:ME.name, at, status, fix:fix || null});
+  await api('PATCH', 'meter_readings?id=in.(' + r._id + ')', {status, review_iv:e.iv, review_payload:e.payload, reviewed_at:at});
+}
+function readingsView(v) {
+  const can = ME && ME.role !== 'viewer';
+  v.append(h(`<div class="head"><div><h1>Meter readings</h1><p>Readings sent from phones by the meter readers. A reading becomes an electricity bill only after it is approved. If the meter sheet already has that month, the sheet is used.</p></div>
+    <div class="toolbar"><a class="btn sm" href="meter.html" target="_blank" rel="noopener">📱 ${t('Open the phone page')}</a><button class="btn sm" id="rdReload" type="button">${t('Refresh')}</button></div></div>`));
+  $('#rdReload', v).onclick = async () => { await loadReadings(false); build(); updateBadges(); render(); };
+  if (!SYNC) { v.append(h(`<p class="msg warn">${t('Online store is not set up.')}</p>`)); return; }
+  if (READ_STATE === 'missing') { v.append(h(`<div class="msg warn">${t('The meter readings table is not set up yet. Run supabase/meter.sql in Supabase (SQL Editor > New query > Run).')}</div>`)); return; }
+  if (READ_STATE === 'offline') v.append(h(`<p class="msg bad">${t('Could not reach the online store. Showing what was loaded before.')}</p>`));
+  const newest = new Map(); for (const r of READINGS) newest.set(r.unit + r.month, r._id);
+  const pend = READINGS.filter(r => r.status === 'pending').reverse();
+  const done = READINGS.filter(r => r.status !== 'pending').reverse().slice(0, 60);
+  const monthOpts = m => { const ks = [addM(m, -1), m, addM(m, 1)]; return ks.map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${esc(mLabel(k))}</option>`).join(''); };
+  const card = r => {
+    const p = prevReading(r.unit, r.month, r._id), prev = p ? p.cur : r.prev, kwh = prev != null ? Math.round((r.cur - prev) * 10) / 10 : null;
+    const fl = (r.flags || []).map(f => f.k).filter(k => RD_FLAGS[k]);
+    if (kwh != null && kwh < 0 && !fl.includes('lower')) fl.unshift('lower');
+    const old = newest.get(r.unit + r.month) !== r._id;
+    return `<div class="card rd" data-id="${r._id}">
+      <div class="rd-photo" ${r.photo ? `data-ph="${esc(r.photo.path)}"` : ''}>${r.photo ? '<span class="faint">…</span>' : `<span class="faint">📷 ${t('No photo')}</span>`}</div>
+      <div class="rd-body">
+        <div class="rd-top"><a href="#/unit/${r.unit}"><b>${r.unit}</b></a> <span class="pill">${esc(mLabel(r.month))}</span> <span class="faint small">${esc(r.by || '')} · ${esc(new Date(r.at || r.created).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short'}))}</span></div>
+        <div class="rd-nums"><div><span>${t('Previous')}</span><b>${fmt(prev)}</b><small>${p ? esc(mLabel(p.month)) : t('none on file')}</small></div><div><span>${t('New')}</span><b>${(+r.cur).toLocaleString('en-US', {maximumFractionDigits:1})}</b></div><div><span>kWh</span><b class="${kwh < 0 ? 'neg' : ''}">${kwh == null ? '—' : kwh.toLocaleString('en-US', {maximumFractionDigits:1})}</b></div><div><span>${t('Bill')}</span><b>${kwh != null && kwh >= 0 ? fmt(billOf(kwh)) : '—'}</b><small>IQD</small></div></div>
+        ${fl.length ? `<div class="rd-flags">${fl.map(k => `<span class="pill ${k === 'lower' ? 'bad' : 'warn'}">${t(RD_FLAGS[k])}${k === 'high' || k === 'low' ? '' : ''}</span>`).join(' ')}</div>` : ''}
+        ${old && r.status === 'pending' ? `<p class="small warn-text">${t('A newer reading was sent for this apartment and month.')}</p>` : ''}
+        ${r.review && r.review.fix ? `<p class="small faint">${t('Corrected by {name} (sent: {x})', {name:esc(r.review.by), x:esc(String(r.orig.cur) + ', ' + mLabel(r.orig.month))})}</p>` : ''}
+        ${r.status !== 'pending' ? `<p class="small"><span class="pill ${r.status === 'approved' ? 'good' : 'bad'}">${t(r.status === 'approved' ? 'Approved' : 'Rejected')}</span> <span class="faint">${esc((r.review && r.review.by) || '')}</span>${can ? ` <button class="btn ghost sm" data-act="undo" type="button">${t('Undo')}</button>` : ''}</p>`
+          : can ? `<div class="rd-act"><label>${t('Reading')} <input class="rd-cur" type="number" step="0.1" value="${r.cur}" dir="ltr"></label><label>${t('Month')} <select class="rd-m">${monthOpts(r.month)}</select></label>
+            <button class="btn primary" data-act="approved" type="button">✓ ${t('Approve')}</button><button class="btn danger" data-act="rejected" type="button">✕ ${t('Reject')}</button></div>` : ''}
+      </div></div>`;
+  };
+  v.append(h(`<h2 class="sec-h">${t('Waiting for approval')} <span class="pill">${pend.length}</span></h2>`));
+  v.append(h(pend.length ? `<div class="rd-list">${pend.map(card).join('')}</div>` : `<p class="muted">${t('Nothing waiting. New readings from the phones appear here.')}</p>`));
+  if (done.length) { v.append(h(`<details class="card" style="margin-top:16px"><summary><b>${t('Reviewed')}</b> <span class="pill">${done.length}</span></summary><div class="rd-list" style="margin-top:12px">${done.map(card).join('')}</div></details>`)); }
+  v.querySelectorAll('[data-ph]').forEach(async el => {
+    const r = READINGS.find(x => x._id === el.closest('.rd').dataset.id);
+    try {
+      const url = PHOTOS.get(r.photo.path) || await photoURL(r.photo); PHOTOS.set(r.photo.path, url);
+      el.innerHTML = `<img src="${url}" alt="${esc(r.unit)} meter">`; el.onclick = () => el.classList.toggle('zoom');
+    } catch (err) { console.error(err); el.innerHTML = `<span class="faint">${t('Photo could not be loaded')}</span>`; }
+  });
+  v.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.rd'), r = READINGS.find(x => x._id === box.dataset.id), act = b.dataset.act;
+    b.disabled = true;
+    try {
+      if (act === 'undo') await api('PATCH', 'meter_readings?id=in.(' + r._id + ')', {status:'pending', review_iv:null, review_payload:null, reviewed_at:null});
+      else {
+        const cur = +$('.rd-cur', box).value, month = $('.rd-m', box).value;
+        const fix = cur !== +r.orig.cur || month !== r.orig.month ? {cur, month} : null;
+        await review(r, act, fix);
+      }
+      await loadReadings(false); build(); updateBadges(); render();
+      toast(t(act === 'approved' ? 'Approved: now counted as an electricity bill' : act === 'rejected' ? 'Rejected: the reader sees it in red and can read it again' : 'Back to waiting'));
+    } catch (err) { console.error(err); b.disabled = false; toast(t('Could not save. Check the connection and try again.')); }
+  });
+}
 
 function feeFor(u) {
   if (u.fee) return u.fee;
@@ -235,7 +350,9 @@ function build() {
   const tx = D.transactions.concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
-  for (const b of D.meter) if (units.has(b.unit)) units.get(b.unit).bills.push(b);
+  const ob = onlineBills();
+  for (const b of D.meter.concat(ob.out)) if (units.has(b.unit)) units.get(b.unit).bills.push(b);
+  for (const c of ob.clash) if (units.has(c.unit)) units.get(c.unit).issues.push({kind:'Meter', text:t('{m}: phone reading {a} differs from the meter sheet {b}. The sheet is used.', {m:mLabel(c.month), a:fmt(c.phone), b:fmt(c.sheet)})});
   for (const s of D.stickers) if (units.has(s.unit)) units.get(s.unit).stickers.push(s);
   const colour = new Map(D.colour.map(c => [c.unit, c]));
   const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
@@ -667,7 +784,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
@@ -688,11 +805,12 @@ function start(data) {
   $('#whoAmI').textContent = t('Signed in as {name}', {name:ME ? ME.name : ''});
   document.body.dataset.role = ME ? ME.role : 'staff';
   build(); updateBadges(); render();
-  syncNow();
+  syncNow(); loadReadings();
 }
 function updateBadges() {
   const n = entries().length, b = $('#pendingBadge');
   b.hidden = !n; b.textContent = n;
+  const rb = $('#readBadge'), rn = READINGS.filter(r => r.status === 'pending').length; if (rb) { rb.hidden = !rn; rb.textContent = rn; }
   if (M) { const ib = $('#issuesBadge'); ib.hidden = !M.issueCount; ib.textContent = M.issueCount > 999 ? '999+' : M.issueCount; }
 }
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
@@ -898,7 +1016,7 @@ function unitView(v, id) {
   // electricity
   if (u.bills.length) {
     v.append(h(`<div class="grid cols-2" style="margin-top:14px"><div class="card flush"><h2>Meter readings</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Previous</th><th class="n">Current</th><th class="n">kWh</th><th class="n">Bill</th><th>Note</th></tr></thead><tbody>
-      ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}</td></tr>`).join('')}
+      ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}${b.online ? ' <span title="' + esc(t('Read on the phone and approved')) + '">📱</span>' : ''}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div><div class="card"><h2>kWh per month</h2><div class="chart-box" style="height:220px"><canvas id="ck" role="img" aria-label="kWh per month"></canvas></div></div></div>`));
     const bb = u.bills.filter(b => b.billable);
     mkChart($('#ck', v), 'bar', {labels:bb.map(b => mShort(b.month)), datasets:[bar(t('kWh'), bb.map(b => b.kwh), css('--s1'))]}, {unit:'kWh'});

@@ -48,3 +48,5 @@ drop policy if exists "see a number" on public.receipt_numbers;
 create policy "see a number" on public.receipt_numbers for select to anon using (true);
 grant select, insert on public.receipt_numbers to anon;
 notify pgrst, 'reload schema';
+
+-- Meter readings from phones: see supabase/meter.sql (run it as well).
