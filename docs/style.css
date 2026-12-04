@@ -51,7 +51,10 @@ h3{font-size:13px;margin:0 0 8px;font-weight:600;color:var(--text-2);text-transf
 .lock-msg{min-height:1.2em;margin:0;color:var(--bad-text);font-size:13px}
 .brand{display:flex;gap:10px;align-items:center}
 .brand b{display:block;font-size:15px}.brand small{color:var(--text-2);font-size:12px}
-.logo{width:32px;height:32px;border-radius:8px;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 22V10h3v12zm5 0v-8h3v8zm5 0v-5h3v5z' fill='white'/%3E%3C/svg%3E") center/100%;flex:none}
+.logo{width:54px;height:41px;background:url(logo-service-time.svg) center/contain no-repeat;flex:none}
+.lock-card .logo{width:92px;height:70px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .logo{background-image:url(logo-service-time-dark.svg)}}
+:root[data-theme=dark] .logo{background-image:url(logo-service-time-dark.svg)}
 
 /* layout */
 .app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}

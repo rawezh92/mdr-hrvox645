@@ -559,7 +559,7 @@ function invoiceHTML(e) {
   const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'];
   const row = (k, v, full) => v ? `<div class="r${full ? ' f' : ''}"><span>${k}</span><b>${v}</b></div>` : '';
   const one = copy => `<section class="inv">
-    <header><div class="logo">لۆگۆی<br>سێرڤیس تایمز</div>
+    <header><img class="logo img" src="${new URL('logo-service-time.svg', location.href).href}" alt="Service Time">
       <div class="ttl"><h1><span class="ic">${isIn ? '↓' : '↑'}</span> ${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
       <div class="logo">لۆگۆی<br>قەیوان میرادۆر</div></header>
     <div class="meta"><div>ژمارەی پسوولە: <b dir="ltr">${esc(kd(no))}</b></div><div>بەروار: <b dir="ltr">${esc(kd(String(e.date || '').split('-').reverse().join('/')))}</b></div></div>
@@ -586,6 +586,7 @@ html,body{margin:0;line-height:1.45;background:#fff;color:#111;font-family:'Noto
 .inv{height:99mm;padding:5mm 10mm 4mm;display:flex;flex-direction:column;gap:1.6mm;border-bottom:1px dashed #999;font-size:10pt;overflow:hidden}
 .inv:last-child{border-bottom:0}
 header{display:flex;align-items:center;justify-content:space-between;gap:6mm;border-bottom:2.5px solid ${C};padding-bottom:1.5mm}
+.logo.img{border:0;border-radius:0;object-fit:contain;height:17mm}
 .logo{width:26mm;height:14mm;border:1px dashed #9aa5b1;border-radius:2mm;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7pt;color:#7b8794;line-height:1.3}
 .ttl{text-align:center;flex:1}
 h1{margin:0;font-size:14pt;color:${C};line-height:1.25}
@@ -611,7 +612,7 @@ function printInvoice(e) {
   document.body.append(fr);
   const d = fr.contentDocument; d.open(); d.write(invoiceHTML(e)); d.close();
   const go = () => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); };
-  const ready = () => (d.fonts && d.fonts.ready ? Promise.race([d.fonts.ready, new Promise(r => setTimeout(r, 2500))]) : Promise.resolve()).then(() => setTimeout(go, 150));
+  const ready = () => Promise.race([Promise.all([d.fonts ? d.fonts.ready : 0, ...[...d.images].map(i => i.decode().catch(() => 0))]), new Promise(r => setTimeout(r, 2500))]).then(() => setTimeout(go, 150));
   if (d.readyState === 'complete') ready(); else fr.onload = ready;
 }
 
