@@ -3,7 +3,7 @@
 
 Usage:
   python3 tools/build_data.py "Service Times - Master Data.xlsx" docs/data.enc.json
-  (password is read from the ST_PASSWORD environment variable, or asked for)
+  (needs the key file named by ST_KEYS, default /mnt/project-files/website/.secrets/keys.json)
 
 Reads the master workbook, turns each tab into a normalised table (see schema.sql),
 then gzips and encrypts it with AES-256-GCM. The key is derived from the password
@@ -93,6 +93,16 @@ config = dict(
     serviceStart={'B':'2026-08','C':'2026-12'},
     tariff=[[400,72],[400,108],[400,175],[400,265],[None,350]],
     vipNoFee=['B201','B207'],
+    # apartments that pay nothing or have a special arrangement (to confirm with Rawezh)
+    special={
+        'B201': {'type':'free', 'reason':'VIP guest room'},
+        'B207': {'type':'free', 'reason':'VIP guest room'},
+        'B1501': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
+        'B2401': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
+        'C2004': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
+        'B308': {'type':'discount', 'reason':'Discount approved by Shekh Mahmud'},
+        'B408': {'type':'discount', 'reason':'Discount approved by Shekh Mahmud'},
+    },
 )
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing)
@@ -100,10 +110,13 @@ raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
 if os.environ.get('ST_PLAIN_OUT'):
     open(os.environ['ST_PLAIN_OUT'], 'wb').write(raw)
 
-pw = os.environ.get('ST_PASSWORD') or getpass.getpass('Password: ')
-salt, iv = secrets.token_bytes(16), secrets.token_bytes(12)
-key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(pw.encode())
-ct = AESGCM(key).encrypt(iv, gzip.compress(raw, 9), None)
+# Data is encrypted with a long-lived master key (see tools/keys.py). Each person's password
+# unlocks that key through docs/users.json, so rebuilding the data needs no passwords.
+sys.path.insert(0, os.path.dirname(__file__))
+from keys import load_keys
+mk, _ek = load_keys()
+iv = secrets.token_bytes(12)
+ct = AESGCM(mk).encrypt(iv, gzip.compress(raw, 9), None)
 b64 = lambda x: base64.b64encode(x).decode()
-json.dump(dict(v=1, kdf='PBKDF2-SHA256', iter=ITER, salt=b64(salt), iv=b64(iv), gz=True, ct=b64(ct)), open(OUT, 'w'))
+json.dump(dict(v=2, iv=b64(iv), gz=True, ct=b64(ct)), open(OUT, 'w'))
 print(f'units={len(units)} tx={len(tx)} meter={len(meter)} raw={len(raw)//1024}KB -> {OUT} ({os.path.getsize(OUT)//1024}KB)')

@@ -196,3 +196,31 @@ details.sec .body .tbl-wrap{border:1px solid var(--line);border-radius:8px;max-h
 @media (max-width:860px){.toast{bottom:84px}}
 .tip{position:fixed;z-index:60;pointer-events:none;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);max-width:260px}
 @media (max-width:420px){.kpi .value{font-size:20px}.card{padding:14px}}
+/* right-to-left (Kurdish, Arabic) */
+[dir=rtl] body{font-family:"Noto Sans Arabic",Inter,system-ui,sans-serif}
+[dir=rtl] .side{border-right:0;border-left:1px solid var(--line)}
+[dir=rtl] th{text-align:right}
+[dir=rtl] td.n,[dir=rtl] th.n{text-align:left}
+[dir=rtl] nav em{margin-left:0;margin-right:auto}
+[dir=rtl] .issue{border-left:0;border-right:3px solid var(--warn);border-radius:6px 0 0 6px}
+[dir=rtl] .issue.bad{border-right-color:var(--bad)}
+[dir=rtl] details.sec>summary .pill{margin-left:0;margin-right:auto}
+[dir=rtl] ul{padding-left:0;padding-right:18px}
+[dir=rtl] .kpi .value small{margin-left:0;margin-right:3px}
+[dir=rtl] details.sec>summary::before{content:"◂"}
+[dir=rtl] details.sec[open]>summary::before{transform:rotate(-90deg)}
+.num,td.n,.mon span,.kpi .value{direction:ltr;unicode-bidi:isolate}
+[dir=rtl] .kpi .value{text-align:right}
+.lang-pick{padding:5px 8px;font-size:12.5px}
+.side-foot small#whoAmI{color:var(--text-2);font-size:12px}
+.lock-card .lang-pick{align-self:flex-start}
+body[data-role=viewer] a[data-r=entry],body[data-role=viewer] a[href^="#/entry"]{display:none!important}
+body:not([data-role=admin]) #clrBtn{display:none}
+@media (max-width:860px){[dir=rtl] .side{border-left:0}}
+.statement{max-width:720px;margin:0 auto;padding:20px max(16px,4vw) 48px}
+.statement .st-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+.statement h1{font-size:26px}
+.statement table{font-size:13px}
+.statement th,.statement td{padding:8px 10px}
+.statement td.n{white-space:normal}
+.statement td.n .small{display:block;line-height:1.3}

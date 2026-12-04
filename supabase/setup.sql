@@ -16,3 +16,17 @@ create policy "site can archive" on public.entries for update to anon using (tru
 -- No delete policy: nothing can be erased from the website.
 -- Newer Supabase projects do not give the website's role access to new tables automatically:
 grant select, insert, update on public.entries to anon;
+
+-- Private share links (an apartment statement sent to a manager or resident).
+-- Each statement is encrypted with its own random key, which exists only in the link.
+create table if not exists public.shares (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  iv text not null,
+  payload text not null
+);
+alter table public.shares enable row level security;
+create policy "read a share" on public.shares for select to anon using (true);
+create policy "make a share" on public.shares for insert to anon with check (true);
+grant select, insert on public.shares to anon;
+notify pgrst, 'reload schema';

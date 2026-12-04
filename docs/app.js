@@ -8,9 +8,37 @@ const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp
 const fmt = v => v == null || v === '' || isNaN(v) ? '—' : Math.round(v).toLocaleString('en-US');
 const fmtK = v => { const a = Math.abs(v); return a >= 1e6 ? (v/1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/,'') + 'M' : a >= 1e3 ? (v/1e3).toFixed(a < 1e4 ? 1 : 0).replace(/\.0$/,'') + 'k' : String(Math.round(v)); };
 const pct = v => isFinite(v) ? Math.round(v * 100) + '%' : '—';
-const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const mLabel = k => k ? MN[+k.slice(5,7)-1] + ' ' + k.slice(2,4) : '—';
-const mShort = k => MN[+k.slice(5,7)-1];
+const store0 = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+let LANG = ['en','ckb','ar'].includes(store0('st_lang')) ? store0('st_lang') : 'en';
+const DICT = () => (window.I18N && window.I18N[LANG]) || {};
+const t = (k, v) => { let s = (LANG !== 'en' && DICT()[k]) || k; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
+const MNAMES = () => (window.I18N && window.I18N.months[LANG]) || window.I18N.months.en;
+const mLabel = k => k ? MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4) : '—';
+const mShort = k => LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
+const RTL = () => LANG !== 'en';
+/* translate fixed text already in the DOM (headings, labels, buttons, table heads, categories) */
+const ATTRS = ['placeholder','title','aria-label'];
+function trNode(root) {   // remembers the English so the language can change back and forth
+  if (!window.I18N || !root) return;
+  const d = DICT();
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (n._en === undefined) { const k = n.nodeValue.trim(); if (!k || !(k in (window.I18N.ckb || {}))) continue; n._en = n.nodeValue; }
+    const k = n._en.trim(), v = LANG === 'en' ? k : (d[k] || k);
+    const next = n._en.replace(k, v); if (n.nodeValue !== next) n.nodeValue = next;
+  }
+  if (root.querySelectorAll) for (const el of [root, ...root.querySelectorAll('[placeholder],[title],[aria-label]')]) for (const a of ATTRS) {
+    if (!el.getAttribute) continue; const key = '_en_' + a;
+    if (el[key] === undefined) { const v = el.getAttribute(a); if (!v || !(v in (window.I18N.ckb || {}))) continue; el[key] = v; }
+    const v = LANG === 'en' ? el[key] : (d[el[key]] || el[key]); if (el.getAttribute(a) !== v) el.setAttribute(a, v);
+  }
+}
+new MutationObserver(ms => { for (const m of ms) for (const nd of m.addedNodes) trNode(nd.nodeType === 1 ? nd : nd.parentNode || nd); }).observe(document.documentElement, {childList:true, subtree:true});
+function applyLang() {
+  document.documentElement.lang = LANG; document.documentElement.dir = RTL() ? 'rtl' : 'ltr';
+  document.querySelectorAll('.lang-pick').forEach(s => { s.value = LANG; });
+  trNode(document.body);
+}
 const addM = (k, n) => { let y = +k.slice(0,4), m = +k.slice(5,7) - 1 + n; y += Math.floor(m/12); m = ((m%12)+12)%12; return `${y}-${String(m+1).padStart(2,'0')}`; };
 const mRange = (a, b) => { const o = []; for (let k = a; k <= b; k = addM(k, 1)) o.push(k); return o; };
 const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -24,55 +52,67 @@ const CAT_COLORS = {}; // assigned in fixed order on first use
 
 /* ---------------- crypto ---------------- */
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function deriveKey(pw, env) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:b64(env.salt), iterations:env.iter}, base, {name:'AES-GCM', length:256}, true, ['decrypt']);
-}
 async function decrypt(env, key) {
   const buf = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(env.iv)}, key, b64(env.ct));
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
   return JSON.parse(await new Response(stream).text());
 }
 const u8b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
-let EKEY = null;   // key for entries shared online (same password, fixed salt so it survives data rebuilds)
-async function entryKey(pw) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:new TextEncoder().encode('service-times-entries-v1'), iterations:310000}, base, {name:'AES-GCM', length:256}, true, ['encrypt','decrypt']);
+let EKEY = null;   // key for entries shared online
+let ME = null;     // {name, role}
+let ENV, USERS;
+async function loadEnv() {
+  if (!ENV) { const [a, b] = await Promise.all([fetch('data.enc.json', {cache:'no-cache'}), fetch('users.json', {cache:'no-cache'})]); ENV = await a.json(); USERS = await b.json(); }
+  return ENV;
 }
-let ENV;
-async function loadEnv() { if (!ENV) { const r = await fetch('data.enc.json', {cache:'no-cache'}); ENV = await r.json(); } return ENV; }
+async function unwrap(name, pw) {   // a person's password opens their copy of the keys
+  const slot = USERS[name]; if (!slot) throw Object.assign(new Error('no user'), {name:'OperationError'});
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const kek = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:b64(slot.salt), iterations:slot.iter}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(slot.iv)}, kek, b64(slot.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function open(k, remember) {
+  const env = await loadEnv();
+  const mk = await crypto.subtle.importKey('raw', b64(k.mk), 'AES-GCM', false, ['decrypt']);
+  const data = await decrypt(env, mk);
+  EKEY = await crypto.subtle.importKey('raw', b64(k.ek), 'AES-GCM', false, ['encrypt','decrypt']);
+  ME = {name:k.name, role:k.role || 'staff'};
+  if (remember) store.set('st_key', k);
+  const pref = store.get('st_lang_' + ME.name) || k.lang; if (pref && pref !== LANG) setLang(pref, false);
+  start(data);
+}
 async function tryRemembered() {
-  const raw = store.get('st_key'); if (!raw) return false;
-  try {
-    const env = await loadEnv();
-    if (raw.salt !== env.salt) { store.del('st_key'); return false; }
-    const key = await crypto.subtle.importKey('raw', b64(raw.k), 'AES-GCM', false, ['decrypt']);
-    if (raw.e) EKEY = await crypto.subtle.importKey('raw', b64(raw.e), 'AES-GCM', false, ['encrypt','decrypt']);
-    else if (SYNC) { store.del('st_key'); return false; }
-    start(await decrypt(env, key)); return true;
-  } catch { store.del('st_key'); return false; }
+  const k = store.get('st_key'); if (!k || !k.mk) return false;
+  try { await loadEnv(); if (!USERS[k.name]) throw 0; await open(k, false); return true; } catch { store.del('st_key'); return false; }
+}
+async function fillNames() {
+  try { await loadEnv(); } catch { return; }
+  const sel = $('#who'); const last = store.get('st_last_user');
+  sel.innerHTML = Object.keys(USERS).map(n => `<option ${n === last ? 'selected' : ''}>${esc(n)}</option>`).join('');
 }
 $('#lockForm').addEventListener('submit', async e => {
   e.preventDefault();
   const btn = $('#unlockBtn'), msg = $('#lockMsg');
-  btn.disabled = true; btn.textContent = 'Opening…'; msg.textContent = '';
+  btn.disabled = true; btn.textContent = t('Opening…'); msg.textContent = '';
   try {
-    const env = await loadEnv();
-    const key = await deriveKey($('#pw').value, env);
-    const data = await decrypt(env, key);
-    EKEY = await entryKey($('#pw').value);
-    if ($('#remember').checked) {
-      const k = new Uint8Array(await crypto.subtle.exportKey('raw', key)), e = new Uint8Array(await crypto.subtle.exportKey('raw', EKEY));
-      store.set('st_key', {salt:env.salt, k:u8b64(k), e:u8b64(e)});
-    }
+    await loadEnv();
+    const k = await unwrap($('#who').value, $('#pw').value);
+    store.set('st_last_user', k.name);
     $('#pw').value = '';
-    start(data);
+    await open(k, $('#remember').checked);
   } catch (err) {
-    msg.textContent = err && err.name === 'OperationError' ? 'Wrong password.' : 'Could not open the data file. Check your connection and try again.';
+    msg.textContent = t(err && err.name === 'OperationError' ? 'Wrong name or password.' : 'Could not open the data file. Check your connection and try again.');
     console.error(err);
-  } finally { btn.disabled = false; btn.textContent = 'Open'; }
+  } finally { btn.disabled = false; btn.textContent = t('Open'); }
 });
 $('#lockBtn').addEventListener('click', () => { store.del('st_key'); location.hash = ''; location.reload(); });
+function setLang(l, rerender = true) {
+  LANG = l; store.set('st_lang', l); if (ME) store.set('st_lang_' + ME.name, l);
+  applyLang();
+  if (rerender && D) { build(); updateBadges(); render(); $('#builtAt').textContent = t('Data built {d}', {d:D.config.built}); $('#whoAmI').textContent = t('Signed in as {name}', {name:ME.name}); }
+}
+document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('lang-pick')) setLang(e.target.value); });
 
 /* ---------------- theme ---------------- */
 function applyTheme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
@@ -139,7 +179,7 @@ function syncPill() {
   const waiting = ENTRIES.filter(e => !e._rid).length;
   if (SYNC_STATE === 'local') return '<span id="syncState" class="pill warn">Saved in this browser only</span>';
   if (SYNC_STATE === 'connecting') return '<span id="syncState" class="pill">Connecting…</span>';
-  if (SYNC_STATE === 'offline') return `<span id="syncState" class="pill bad">Offline: ${waiting} waiting to upload</span>`;
+  if (SYNC_STATE === 'offline') return `<span id="syncState" class="pill bad">${t('Offline: {n} waiting to upload', {n:waiting})}</span>`;
   if (SYNC_STATE.startsWith('ok-partial')) return `<span id="syncState" class="pill warn">Shared online · ${SYNC_STATE.split(':')[1]} entries made with an older password</span>`;
   return '<span id="syncState" class="pill good">Shared online, all devices</span>';
 }
@@ -166,7 +206,8 @@ function build() {
 
   for (const u of units.values()) {
     u.fee = feeFor(u);
-    u.vip = cfg.vipNoFee.includes(u.id) || /VIP/i.test(u.sold || '');
+    u.special = (cfg.special || {})[u.id] || null;
+    u.vip = cfg.vipNoFee.includes(u.id) || /VIP/i.test(u.sold || '') || (u.special && u.special.type === 'free');
     u.lived = u.inhabited === 'Yes' || u.inhabited === 'Likely';
     u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
     u.last = u.tx.filter(t => t.inc).map(t => t.date).filter(Boolean).sort().pop() || null;
@@ -282,15 +323,15 @@ function chartBase(opts = {}) {
   return {
     responsive:true, maintainAspectRatio:false, animation:matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration:250},
     interaction:{mode:opts.horizontal ? 'nearest' : 'index', intersect:false, axis:opts.horizontal ? 'y' : 'x'},
-    indexAxis:opts.horizontal ? 'y' : 'x',
+    indexAxis:opts.horizontal ? 'y' : 'x', locale:'en-US',
     plugins:{
-      legend:{display:!!opts.legend, position:'top', align:'start', labels:{boxWidth:10, boxHeight:10, useBorderRadius:true, borderRadius:3, padding:14}},
-      tooltip:{backgroundColor:css('--surface'), titleColor:css('--text'), bodyColor:css('--text'), borderColor:css('--line-2'), borderWidth:1, padding:10, boxPadding:4, usePointStyle:true,
-        callbacks:{label:c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${opts.unit === 'kWh' ? fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' kWh' : fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' IQD'}`}},
+      legend:{rtl:RTL(), textDirection:RTL() ? 'rtl' : 'ltr', display:!!opts.legend, position:'top', align:'start', labels:{boxWidth:10, boxHeight:10, useBorderRadius:true, borderRadius:3, padding:14}},
+      tooltip:{rtl:RTL(), textDirection:RTL() ? 'rtl' : 'ltr', backgroundColor:css('--surface'), titleColor:css('--text'), bodyColor:css('--text'), borderColor:css('--line-2'), borderWidth:1, padding:10, boxPadding:4, usePointStyle:true,
+        callbacks:{label:c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${opts.unit === 'kWh' ? fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' ' + t('kWh') : fmt(c.parsed[opts.horizontal ? 'x' : 'y']) + ' ' + t('IQD')}`}},
     },
     scales:{
-      x:{stacked:!!opts.stacked, grid:{display:!!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:6, callback:v => fmtK(v)} : {padding:6}, beginAtZero:true},
-      y:{stacked:!!opts.stacked, grid:{display:!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:8} : {padding:8, callback:v => fmtK(v)}, beginAtZero:true},
+      x:{reverse:!!opts.horizontal && RTL(), stacked:!!opts.stacked, grid:{display:!!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:6, callback:v => fmtK(v)} : {padding:6}, beginAtZero:true},
+      y:{position:opts.horizontal && RTL() ? 'right' : 'left', stacked:!!opts.stacked, grid:{display:!opts.horizontal, color:grid, drawTicks:false}, border:{display:false}, ticks:opts.horizontal ? {padding:8} : {padding:8, callback:v => fmtK(v)}, beginAtZero:true},
     },
     onClick:opts.onClick,
   };
@@ -298,12 +339,60 @@ function chartBase(opts = {}) {
 function mkChart(el, type, data, opts) { const c = new Chart(el, {type, data, options:chartBase(opts)}); charts.push(c); return c; }
 const bar = (label, data, color, extra = {}) => ({label, data, backgroundColor:color, borderColor:css('--surface'), borderWidth:extra.stacked ? {top:2} : 0, borderRadius:extra.stacked ? 0 : 4, borderSkipped:'start', maxBarThickness:extra.thick || 34, categoryPercentage:.7, barPercentage:.9, ...extra});
 
+/* ---------------- private share links ---------------- */
+const b64url = u => u8b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = s => b64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+async function makeShare(u) {
+  if (!SYNC) throw new Error('no online store');
+  const disc = D.config.discounts;
+  const st = {v:1, unit:u.id, resident:u.resident, asof:todayISO(), through:M.dueThrough, fee:u.fee, size:u.size, special:u.special, vip:u.vip, by:ME && ME.name,
+    svc:u.svcDue.map(m => [m, u.svc[m].exp, u.svc[m].status === 'due' ? 0 : 1, disc[m] || 0]),
+    el:Object.keys(u.el).sort().map(m => [m, u.el[m].exp, u.el[m].kwh, u.el[m].status === 'due' ? 0 : 1]),
+    svcOwed:u.svcOwed, elOwed:u.elecBal};
+  const key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(st)));
+  const [row] = await api('POST', 'shares', {iv:u8b64(iv), payload:u8b64(new Uint8Array(ct))});
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+  return location.origin + location.pathname + '#s=' + row.id + '.' + b64url(raw);
+}
+async function statementView(code) {
+  $('#lock').hidden = true; $('#app').hidden = true;
+  const box = document.createElement('main'); box.className = 'statement'; document.body.append(box);
+  let st;
+  try {
+    const [id, k] = code.split('.');
+    const rows = await api('GET', 'shares?select=iv,payload&id=eq.' + encodeURIComponent(id));
+    const key = await crypto.subtle.importKey('raw', unb64url(k), 'AES-GCM', false, ['decrypt']);
+    st = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(rows[0].iv)}, key, b64(rows[0].payload))));
+  } catch (err) { console.error(err); box.innerHTML = `<div class="card empty">${t('This link is not valid.')}</div>`; return; }
+  const draw = () => {
+    const total = st.svcOwed + st.elOwed;
+    const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
+    const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
+    const cell = (x, sub) => !x ? '<td class="faint">—</td>' : `<td class="n"><b style="color:${x[x.length === 4 && sub === 'svc' ? 2 : 3] ? 'var(--good-text)' : 'var(--bad-text)'}">${fmt(x[1])}</b><br><span class="small faint">${(sub === 'svc' ? x[2] : x[3]) ? t('paid') : t('owed')}${sub === 'svc' && x[3] ? ' · ' + t('discount {p}', {p:'<bdi>' + pct(x[3]) + '</bdi>'}) : ''}${sub === 'el' && x[2] ? ' · ' + fmt(x[2]) + ' ' + t('kWh') : ''}</span></td>`;
+    box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div></div>
+      <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
+      <h1>${t('Statement for {u}', {u:st.unit})}</h1><p class="muted rtl">${esc(st.resident || '')} · ${t('As of {d}', {d:st.asof})}</p>
+      ${st.special ? `<div class="msg ${st.special.type === 'free' ? 'info' : 'warn'}"><b>${t(st.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(st.special.reason))}</div>` : ''}
+      <div class="card kpi" style="margin:14px 0"><div class="label">${t('Amount due')}</div><div class="value" style="color:${total ? 'var(--bad-text)' : 'var(--good-text)'}">${total ? fmt(total) + '<small>' + t('IQD') + '</small>' : t('Nothing is owed. Thank you.')}</div>
+        ${total ? `<div class="sub">${t('Service fee')}: ${fmt(st.svcOwed)} · ${t('Electricity')}: ${fmt(st.elOwed)}</div>` : ''}</div>
+      <div class="card flush"><div class="tbl-wrap"><table><thead><tr><th>${t('Month')}</th><th class="n">${t('Service fee')}</th><th class="n">${t('Electricity')}</th></tr></thead>
+      <tbody>${months.map(m => `<tr><td style="white-space:nowrap">${mLabel(m)}</td>${cell(S1[m], 'svc')}${cell(E1[m], 'el')}</tr>`).join('')}</tbody></table></div></div>
+      <p class="note" style="margin-top:14px">${st.fee ? t('fee {x} IQD/month', {x:fmt(st.fee)}) + ' · ' : ''}${t('This link is private to your apartment. Questions: call the Service Times office.')}</p>`;
+    applyLang();
+  };
+  document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('lang-pick')) draw(); });
+  draw();
+}
+
 /* ---------------- router ---------------- */
 const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
   const fn = routes[r] || dashboard;
+  applyLang();
   killCharts();
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (r === 'unit' ? 'units' : r)));
   const v = $('#view');
@@ -314,7 +403,9 @@ window.addEventListener('hashchange', () => { render(); $('#view').focus({preven
 function start(data) {
   D = data;
   $('#lock').hidden = true; $('#app').hidden = false;
-  $('#builtAt').textContent = 'Data built ' + D.config.built;
+  $('#builtAt').textContent = t('Data built {d}', {d:D.config.built});
+  $('#whoAmI').textContent = t('Signed in as {name}', {name:ME ? ME.name : ''});
+  document.body.dataset.role = ME ? ME.role : 'staff';
   build(); updateBadges(); render();
   syncNow();
 }
@@ -333,7 +424,7 @@ function seg(opts, cur, onPick) {
 function dueSelect() {
   const sel = document.createElement('select'); sel.title = 'Count fees owed up to this month';
   const opts = mRange('2026-08', addM(todayISO().slice(0,7), 1));
-  sel.innerHTML = opts.map(m => `<option value="${m}" ${m === M.dueThrough ? 'selected' : ''}>Owed up to ${mLabel(m)}</option>`).join('');
+  sel.innerHTML = opts.map(m => `<option value="${m}" ${m === M.dueThrough ? 'selected' : ''}>${t('Owed up to {m}', {m:mLabel(m)})}</option>`).join('');
   sel.onchange = () => { S.dueThrough = sel.value; store.set('st_due', sel.value); build(); updateBadges(); render(); };
   return sel;
 }
@@ -354,47 +445,47 @@ function dashboard(v) {
   const lived = M.unitList.filter(u => u.lived).length, sold = M.unitList.filter(u => u.sold === 'Yes' || /VIP/.test(u.sold || '')).length;
   const rate = dueMonths ? paidMonths / dueMonths : NaN;
 
-  v.append(h(`<div class="head"><div><h1>Dashboard</h1><p>Cash book Jul–Nov 2026, meter bills, and fee rules. Income excludes the carry-over and head-office transfers.</p></div><div class="toolbar" id="tb"></div></div>`));
+  v.append(h(`<div class="head"><div><h1>Dashboard</h1><p>Cash book July–November 2026, meter bills, and fee rules. Income excludes the carry-over and head-office transfers.</p></div><div class="toolbar" id="tb"></div></div>`));
   const tb = $('#tb', v);
-  tb.append(seg([['all','All months'], ...months.map(m => [m, mShort(m)])], S.period, p => { S.period = p; render(); }), dueSelect());
+  tb.append(seg([['all',t('All months')], ...months.map(m => [m, mShort(m)])], S.period, p => { S.period = p; render(); }), dueSelect());
   v.append(h(`<div class="grid kpis">
-    <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} IQD</div></div>
-    <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} IQD</div></div>
+    <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} ${t('IQD')}</div></div>
+    <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Net</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>IQD</small></div><div class="sub">${inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent'}</div></div>
-    <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${paidMonths} of ${dueMonths} apartment-months paid, to ${mLabel(M.dueThrough)}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
-    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${billable.filter(u => u.svcOwed > 0).length} apartments · after Aug/Sep/Oct discounts</div></a>
-    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${elecOwers} apartments · unpaid meter bills Jun–Nov. Old debt from before June not included</div></a>
-    <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">of ${sold} sold, ${M.unitList.length} in B and C</div></div>
+    <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:paidMonths, b:dueMonths, m:mLabel(M.dueThrough)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}</div></a>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · unpaid meter bills June–November. Old debt from before June not included', {n:elecOwers})}</div></a>
+    <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}</div></div>
   </div>`));
 
   const g = h(`<div class="grid cols-2">
     <div class="card"><div class="card-head"><h2>Income and expenses by month</h2></div><div class="chart-box"><canvas id="c1" role="img" aria-label="Income and expenses by month"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>Service fees owed by month</h2></div><p class="note">Unpaid apartment-months at the table fee after discounts. Click a bar to see who owes.</p><div class="chart-box" style="height:232px"><canvas id="c2" role="img" aria-label="Unpaid service fees by month and building"></canvas></div></div>
-    <div class="card"><div class="card-head"><h2>Income by category</h2><span class="faint small">${S.period === 'all' ? 'Jul–Nov' : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c3" role="img" aria-label="Income by category"></canvas></div></div>
-    <div class="card"><div class="card-head"><h2>Expenses by category</h2><span class="faint small">${S.period === 'all' ? 'Jul–Nov' : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c4" role="img" aria-label="Expenses by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Income by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort('2026-11') : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c3" role="img" aria-label="Income by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Expenses by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort('2026-11') : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c4" role="img" aria-label="Expenses by category"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>LPG gas sales</h2></div><p class="note">Income from LPG and gas cards in the cash book.</p><div class="chart-box" style="height:220px"><canvas id="c5" role="img" aria-label="LPG income by month"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>Electricity used (kWh billed)</h2></div><p class="note">From meter readings. Building C readings start in October. Flagged readings are left out.</p><div class="chart-box" style="height:220px"><canvas id="c6" role="img" aria-label="Electricity kWh billed by month and building"></canvas></div></div>
   </div>`);
   v.append(g);
   const c1 = css('--s1'), c2 = css('--s2'), c3 = css('--s3');
   mkChart($('#c1', v), 'bar', {labels:months.map(mShort), datasets:[
-    bar('Income', months.map(m => M.byMonth[m].inc - (M.byMonth[m].incCat['Monthly carry-over']||0) - (M.byMonth[m].incCat['Head office transfer']||0)), c1),
-    bar('Expenses', months.map(m => M.byMonth[m].exp), c2)]}, {legend:true});
+    bar(t('Income'), months.map(m => M.byMonth[m].inc - (M.byMonth[m].incCat['Monthly carry-over']||0) - (M.byMonth[m].incCat['Head office transfer']||0)), c1),
+    bar(t('Expenses'), months.map(m => M.byMonth[m].exp), c2)]}, {legend:true});
   // owed by month
   const dm = mRange('2026-08', M.dueThrough);
   const owedBy = b => dm.map(m => M.unitList.filter(u => u.building === b && u.svc[m] && u.svc[m].status === 'due').reduce((a, u) => a + u.svc[m].exp, 0));
-  mkChart($('#c2', v), 'bar', {labels:dm.map(mShort), datasets:[bar('Building B', owedBy('B'), c1, {stacked:true}), bar('Building C', owedBy('C'), c3, {stacked:true})]},
+  mkChart($('#c2', v), 'bar', {labels:dm.map(mShort), datasets:[bar(t('Building B'), owedBy('B'), c1, {stacked:true}), bar(t('Building C'), owedBy('C'), c3, {stacked:true})]},
     {legend:true, stacked:true, onClick:(e, el) => { if (el.length) { S.units.status = 'svc'; location.hash = '#/units'; } }});
   const catAgg = key => { const o = {}; for (const m of per) for (const [k, val] of Object.entries(M.byMonth[m]?.[key] || {})) if (!/carry-over|Head office/.test(k)) o[k] = (o[k] || 0) + val; return Object.entries(o).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
   const ic = catAgg('incCat'), ec = catAgg('expCat');
-  mkChart($('#c3', v), 'bar', {labels:ic.map(x => x[0]), datasets:[bar('', ic.map(x => x[1]), c1, {thick:22})]}, {horizontal:true});
-  mkChart($('#c4', v), 'bar', {labels:ec.map(x => x[0]), datasets:[bar('', ec.map(x => x[1]), c2, {thick:22})]}, {horizontal:true});
+  mkChart($('#c3', v), 'bar', {labels:ic.map(x => t(x[0])), datasets:[bar('', ic.map(x => x[1]), c1, {thick:22})]}, {horizontal:true});
+  mkChart($('#c4', v), 'bar', {labels:ec.map(x => t(x[0])), datasets:[bar('', ec.map(x => x[1]), c2, {thick:22})]}, {horizontal:true});
   mkChart($('#c5', v), 'bar', {labels:months.map(mShort), datasets:[bar('LPG', months.map(m => M.byMonth[m].incCat['LPG gas & gas card'] || 0), c1)]}, {});
   const km = [...new Set(D.meter.map(b => b.month))].sort();
   const kwh = b => km.map(m => D.meter.filter(x => x.month === m && x.billable && x.unit[0] === b).reduce((a, x) => a + (x.kwh || 0), 0) || null);
   mkChart($('#c6', v), 'line', {labels:km.map(mShort), datasets:[
-    {label:'Building B', data:kwh('B'), borderColor:c1, backgroundColor:c1, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25},
-    {label:'Building C', data:kwh('C'), borderColor:c3, backgroundColor:c3, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25, spanGaps:false}]}, {legend:true, unit:'kWh'});
+    {label:t('Building B'), data:kwh('B'), borderColor:c1, backgroundColor:c1, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25},
+    {label:t('Building C'), data:kwh('C'), borderColor:c3, backgroundColor:c3, borderWidth:2, pointRadius:4, pointHoverRadius:6, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25, spanGaps:false}]}, {legend:true, unit:'kWh'});
 
   // top debtors
   const top = M.unitList.filter(u => u.owed > 0).sort((a, b) => b.owed - a.owed).slice(0, 8);
@@ -404,12 +495,12 @@ function dashboard(v) {
     </tbody></table></div></div>
     <div class="card"><h2>Needs attention</h2>
       <div class="msgs">
-        <a class="msg bad" href="#/issues">${D.feeChecks.filter(f => f.diff > 0).length} service amounts are higher than the fee table</a>
-        ${(n => n ? `<a class="msg bad" href="#/issues">${n} apartment-months look paid twice</a>` : '<div class="msg good">No service-fee month is paid twice</div>')(M.unitList.reduce((a, u) => a + u.doublePaid.length, 0))}
-        <a class="msg warn" href="#/issues">${D.meter.filter(b => !b.billable).length} meter bills held back (meter changed, missing or duplicate readings)</a>
-        <a class="msg warn" href="#/issues">${D.colour.filter(c => c.check).length} Building B apartments where the old colour sheet and the cash book disagree</a>
-        <a class="msg info" href="#/issues">${D.missing.filter(m => m.priority !== 'Info').length} items on the missing-data checklist</a>
-        ${entries().length ? `<a class="msg info" href="#/entry">${entries().length} new entries ${SYNC ? '' : 'on this device '}are not yet copied into the cash book</a>` : ''}
+        <a class="msg bad" href="#/issues">${t('{n} service amounts are higher than the fee table', {n:D.feeChecks.filter(f => f.diff > 0).length})}</a>
+        ${(n => n ? `<a class="msg bad" href="#/issues">${t('{n} apartment-months look paid twice', {n})}</a>` : '<div class="msg good">No service-fee month is paid twice</div>')(M.unitList.reduce((a, u) => a + u.doublePaid.length, 0))}
+        <a class="msg warn" href="#/issues">${t('{n} meter bills held back (meter changed, missing or duplicate readings)', {n:D.meter.filter(b => !b.billable).length})}</a>
+        <a class="msg warn" href="#/issues">${t('{n} Building B apartments where the old colour sheet and the cash book disagree', {n:D.colour.filter(c => c.check).length})}</a>
+        <a class="msg info" href="#/issues">${t('{n} items on the missing-data checklist', {n:D.missing.filter(m => m.priority !== 'Info').length})}</a>
+        ${entries().length ? `<a class="msg info" href="#/entry">${t('{n} new entries are not yet copied into the cash book', {n:entries().length})}</a>` : ''}
       </div></div>
   </div>`));
   $$('tr[data-u]', v).forEach(tr => tr.onclick = () => location.hash = '#/unit/' + tr.dataset.u);
@@ -418,16 +509,16 @@ function dashboard(v) {
 /* ---------------- apartments list ---------------- */
 function unitsView(v) {
   const st = S.units;
-  v.append(h(`<div class="head"><div><h1>Apartments</h1><p>Service fees owed are counted from each apartment's fee start, after the Aug/Sep/Oct discounts. Electricity owed is meter bills minus payments.</p></div><div class="toolbar" id="tb"></div></div>`));
+  v.append(h(`<div class="head"><div><h1>Apartments</h1><p>Service fees owed are counted from each apartment's fee start, after the August, September and October discounts. Electricity owed is unpaid meter bills.</p></div><div class="toolbar" id="tb"></div></div>`));
   const tb = $('#tb', v);
   const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search apartment, name, phone'; q.className = 'search'; q.value = st.q; q.setAttribute('aria-label', 'Search apartments');
-  tb.append(q, seg([['all','All'],['B','B'],['C','C']], st.b, b => { st.b = b; render(); }));
+  tb.append(q, seg([['all',t('All')],['B','B'],['C','C']], st.b, b => { st.b = b; render(); }));
   const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Filter');
   sel.innerHTML = [['all','Every apartment'],['lived','Lived in'],['owes','Owes money'],['svc','Owes service fee'],['elec','Owes electricity'],['issues','Has issues'],['empty','Sold, no sign of living'],['nophone','Lived in, no phone']].map(([a, b]) => `<option value="${a}" ${st.status === a ? 'selected' : ''}>${b}</option>`).join('');
   sel.onchange = () => { st.status = sel.value; draw(); };
   tb.append(sel, dueSelect());
   const card = h(`<div class="card flush"><div class="tbl-wrap" id="tw"></div></div>`); v.append(card);
-  const cols = [['id','Apt'],['floor','Floor','n'],['size','m²','n'],['resident','Resident'],['inhabited','Status'],['svcOwed','Service owed','n'],['elecBal','Electricity owed','n'],['paidTotal','Paid Jul–Nov','n'],['last','Last payment'],['issues','Issues','n']];
+  const cols = [['id','Apt'],['floor','Floor','n'],['size','m²','n'],['resident','Resident'],['inhabited','Status'],['svcOwed','Service owed','n'],['elecBal','Electricity owed','n'],['paidTotal','Paid July–November','n'],['last','Last payment'],['issues','Issues','n']];
   function rowsF() {
     const s = st.q.trim().toLowerCase();
     return M.unitList.filter(u => {
@@ -445,14 +536,14 @@ function unitsView(v) {
   function draw() {
     const list = rowsF().sort((a, b) => { const x = val(a, st.sort), y = val(b, st.sort); return (x == null) - (y == null) || (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
     const tot = k => list.reduce((a, u) => a + Math.max(0, u[k] || 0), 0);
-    const status = u => u.vip ? '<span class="pill info">VIP</span>' : u.inhabited === 'Yes' ? '<span class="pill good">Lived in</span>' : u.inhabited === 'Likely' ? '<span class="pill warn">Likely</span>' : u.sold === 'Yes' ? '<span class="pill">Sold, empty?</span>' : '<span class="pill">Not sold</span>';
+    const status = u => u.special && u.special.type === 'discount' ? '<span class="pill warn">' + t('Discount') + '</span>' : u.vip ? '<span class="pill info">VIP</span>' : u.inhabited === 'Yes' ? '<span class="pill good">Lived in</span>' : u.inhabited === 'Likely' ? '<span class="pill warn">Likely</span>' : u.sold === 'Yes' ? '<span class="pill">Sold, empty?</span>' : '<span class="pill">Not sold</span>';
     $('#tw', v).innerHTML = `<table><thead><tr>${cols.map(([k, l, c]) => `<th data-sort="${k}" class="${c || ''}" aria-sort="${st.sort === k ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${st.sort === k ? `<span class="arr">${st.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${list.map(u => `<tr class="click" data-u="${u.id}"><td><a href="#/unit/${u.id}"><b>${u.id}</b></a></td><td class="n">${u.floor ?? ''}</td><td class="n">${u.size ?? ''}</td>
-        <td class="rtl">${esc(u.resident || '')}${u.ownerTenant ? ` <span class="faint small">${u.ownerTenant}</span>` : ''}</td><td>${status(u)}</td>
+        <td class="rtl">${esc(u.resident || '')}${u.ownerTenant ? ` <span class="faint small">${t(u.ownerTenant)}</span>` : ''}</td><td>${status(u)}</td>
         <td class="n" style="${u.svcOwed > 0 ? 'color:var(--bad-text);font-weight:600' : ''}">${u.billable ? (u.svcOwed ? fmt(u.svcOwed) : '<span class="pill good">Paid</span>') : '<span class="faint">—</span>'}</td>
         <td class="n" style="${u.elecBal > 0 ? 'color:var(--bad-text);font-weight:600' : u.elecBal < 0 ? 'color:var(--good-text)' : ''}">${u.bills.length || u.elecPaid ? (u.elecBal > 0 ? fmt(u.elecBal) : '<span class="pill good">Paid</span>') : '<span class="faint">—</span>'}</td>
         <td class="n">${u.paidTotal ? fmt(u.paidTotal) : ''}</td><td>${u.last || ''}</td><td class="n">${u.issues.length ? `<span class="pill warn">${u.issues.length}</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="10" class="empty">No apartments match.</td></tr>`}</tbody>
-      <tfoot><tr><td colspan="5">${list.length} apartments</td><td class="n">${fmt(tot('svcOwed'))}</td><td class="n">${fmt(tot('elecBal'))}</td><td class="n">${fmt(tot('paidTotal'))}</td><td colspan="2"></td></tr></tfoot></table>`;
+      <tfoot><tr><td colspan="5">${t('{n} apartments', {n:list.length})}</td><td class="n">${fmt(tot('svcOwed'))}</td><td class="n">${fmt(tot('elecBal'))}</td><td class="n">${fmt(tot('paidTotal'))}</td><td colspan="2"></td></tr></tfoot></table>`;
     $$('th[data-sort]', v).forEach(th => th.onclick = () => { const k = th.dataset.sort; if (st.sort === k) st.dir *= -1; else { st.sort = k; st.dir = ['id','floor','resident','last'].includes(k) ? 1 : -1; } draw(); });
     $$('tr[data-u]', v).forEach(tr => tr.onclick = e => { if (e.target.tagName !== 'A') location.hash = '#/unit/' + tr.dataset.u; });
   }
@@ -467,58 +558,70 @@ function unitView(v, id) {
   const ids = M.unitList.filter(x => x.building === u.building && x.sold !== 'Admin floor').map(x => x.id);
   const i = ids.indexOf(u.id);
   v.append(h(`<div class="head"><div><a href="#/units" class="small">← Apartments</a><h1 style="margin-top:4px">${u.id} <span class="rtl" style="font-weight:500;color:var(--text-2)">${esc(u.resident || '')}</span></h1>
-    <p>Floor ${u.floor ?? '?'} · ${u.size ? u.size + ' m²' : 'size unknown'} · ${u.fee ? 'fee ' + fmt(u.fee) + ' IQD/month' : 'no fee set'}${u.vip ? ' · VIP, no service fee' : ''}</p></div>
-    <div class="toolbar">${i > 0 ? `<a class="btn sm" href="#/unit/${ids[i-1]}">← ${ids[i-1]}</a>` : ''}${i < ids.length - 1 ? `<a class="btn sm" href="#/unit/${ids[i+1]}">${ids[i+1]} →</a>` : ''}<a class="btn primary sm" href="#/entry/${u.id}">Record payment</a></div></div>`));
+    <p>${t('Floor {f}', {f:u.floor ?? '?'})} · ${u.size ? u.size + ' ' + t('m²') : t('size unknown')} · ${u.fee ? t('fee {x} IQD/month', {x:fmt(u.fee)}) : t('no fee set')}${u.vip ? ' · ' + t('VIP, no service fee') : ''}</p></div>
+    <div class="toolbar">${ME && ME.role === 'admin' ? '<button class="btn sm" id="shareBtn" type="button">' + t('Share link') + '</button>' : ''}${i > 0 ? `<a class="btn sm" href="#/unit/${ids[i-1]}">← ${ids[i-1]}</a>` : ''}${i < ids.length - 1 ? `<a class="btn sm" href="#/unit/${ids[i+1]}">${ids[i+1]} →</a>` : ''}<a class="btn primary sm" href="#/entry/${u.id}">Record payment</a></div></div>`));
+  if (u.special) v.append(h(`<div class="msg ${u.special.type === 'free' ? 'info' : 'warn'}" style="margin-bottom:14px"><b>${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(u.special.reason))}</div>`));
+  v.append(h('<div id="shareBox"></div>'));
+  const sb = $('#shareBtn', v);
+  if (sb) sb.onclick = async () => {
+    sb.disabled = true; sb.textContent = t('Making link…');
+    try {
+      const link = await makeShare(u);
+      $('#shareBox', v).innerHTML = `<div class="card" style="margin-bottom:14px"><h2>${t('Link for {u}', {u:u.id})}</h2><p class="note">${t("Anyone with this link sees this apartment's statement only, as of today. Send it privately.")}</p><div class="toolbar"><input id="shareUrl" readonly value="${esc(link)}" style="flex:1;min-width:0;direction:ltr"><button class="btn primary sm" id="copyBtn" type="button">${t('Copy')}</button><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">${t('Open')}</a></div></div>`;
+      $('#copyBtn', v).onclick = async () => { try { await navigator.clipboard.writeText(link); toast(t('Copied')); } catch { $('#shareUrl', v).select(); } };
+    } catch (err) { console.error(err); toast(t('Could not make the link. Check the connection.')); }
+    sb.disabled = false; sb.textContent = t('Share link');
+  };
   v.append(h(`<div class="grid kpis">
-    <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : ''}">${u.billable ? fmt(u.svcOwed) : '—'}<small>${u.billable ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? `${u.svcUnpaidMonths.length} unpaid of ${u.svcDue.length} months to ${mLabel(M.dueThrough)}` : u.vip ? 'VIP: no fee' : !u.lived ? 'Not counted: no sign anyone lives here' : 'No fee start date'}</div></div>
-    <div class="card kpi"><div class="label">Electricity owed</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${fmt(u.elecBal)}<small>IQD</small></div><div class="sub">${u.elecUnpaidMonths.length} unpaid of ${Object.keys(u.el).length} meter bills · ${fmt(u.elecPaid)} paid in cash book</div></div>
-    <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${u.tx.filter(t => t.inc).length} payments, last ${u.last || 'never'}</div></div>
-    <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${u.bills.length} meter readings</div></div>
+    <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : ''}">${u.billable ? fmt(u.svcOwed) : '—'}<small>${u.billable ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? t('{a} unpaid of {b} months to {m}', {a:u.svcUnpaidMonths.length, b:u.svcDue.length, m:mLabel(M.dueThrough)}) : u.vip ? t('VIP: no fee') : !u.lived ? t('Not counted: no sign anyone lives here') : t('No fee start date')}</div></div>
+    <div class="card kpi"><div class="label">Electricity owed</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${fmt(u.elecBal)}<small>IQD</small></div><div class="sub">${t('{a} unpaid of {b} meter bills · {c} paid in cash book', {a:u.elecUnpaidMonths.length, b:Object.keys(u.el).length, c:fmt(u.elecPaid)})}</div></div>
+    <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${t('{n} payments, last {d}', {n:u.tx.filter(x => x.inc).length, d:u.last || t('never')})}</div></div>
+    <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}</div></div>
   </div>`));
   const g = h(`<div class="grid cols-2">
     <div class="card"><h2>Resident</h2><dl class="kv">
       <dt>Name</dt><dd class="rtl">${esc(u.resident || '—')}</dd>
       <dt>Phone</dt><dd>${u.phone ? `<a href="tel:+964${esc(String(u.phone).replace(/^0/, ''))}">${esc(u.phone)}</a>` : '—'}</dd>
-      <dt>Owner / tenant</dt><dd>${esc(u.ownerTenant || '—')}${u.single ? ' · single' : ''}</dd>
+      <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
-      <dt>Sold / handed over</dt><dd>${esc(u.sold || '—')}${u.handover ? ' · ' + u.handover : ''}</dd>
-      <dt>Lived in?</dt><dd>${esc(u.inhabited || '—')}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
+      <dt>Sold / handed over</dt><dd>${esc(t(u.sold || '—'))}${u.handover ? ' · ' + u.handover : ''}</dd>
+      <dt>Lived in?</dt><dd>${esc(t(u.inhabited || '—'))}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
       <dt>Service fee from</dt><dd>${u.feeStart || '—'}</dd>
       <dt>Car stickers</dt><dd>${u.stickers.length ? u.stickers.map(s => `${esc(s.plate || '')} ${esc(s.car || '')}`).join('<br>') : '—'}</dd>
     </dl></div>
-    <div class="card"><h2>Issues to check <span class="faint">(${u.issues.length})</span></h2>${u.issues.length ? u.issues.map(x => `<div class="issue ${x.bad ? 'bad' : ''}"><b>${esc(x.kind)}:</b> ${esc(x.text)}</div>`).join('') : '<p class="muted">Nothing flagged.</p>'}</div>
+    <div class="card"><h2>Issues to check <span class="faint">(${u.issues.length})</span></h2>${u.issues.length ? u.issues.map(x => `<div class="issue ${x.bad ? 'bad' : ''}"><b>${esc(t(x.kind))}:</b> ${esc(x.text)}</div>`).join('') : '<p class="muted">Nothing flagged.</p>'}</div>
   </div>`);
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' ? 'na' : 'paid';
-      const lab = {due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid'}[x.status];
-      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.by.length > 1 ? ' · twice?' : ''}</i></div>`; }).join('')}</div></div>`;
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid'}[x.status]);
+      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
-  if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid('Service fee by month', u.svc, sm) : ''}${em.length ? grid('Electricity by month', u.el, em) : ''}</div>`));
+  if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   // electricity
   if (u.bills.length) {
     v.append(h(`<div class="grid cols-2" style="margin-top:14px"><div class="card flush"><h2>Meter readings</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Previous</th><th class="n">Current</th><th class="n">kWh</th><th class="n">Bill</th><th>Note</th></tr></thead><tbody>
       ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div><div class="card"><h2>kWh per month</h2><div class="chart-box" style="height:220px"><canvas id="ck" role="img" aria-label="kWh per month"></canvas></div></div></div>`));
     const bb = u.bills.filter(b => b.billable);
-    mkChart($('#ck', v), 'bar', {labels:bb.map(b => mShort(b.month)), datasets:[bar('kWh', bb.map(b => b.kwh), css('--s1'))]}, {unit:'kWh'});
+    mkChart($('#ck', v), 'bar', {labels:bb.map(b => mShort(b.month)), datasets:[bar(t('kWh'), bb.map(b => b.kwh), css('--s1'))]}, {unit:'kWh'});
   }
   // payments
   const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
-    ${tx.map(t => `<tr><td>${t.date || '?'}</td><td class="faint">${t.local ? '<span class="pill info">new</span>' : t.id}</td><td class="wrap rtl">${esc(t.desc)}${t.flags ? `<br><span class="flag">${esc(t.flags)}</span>` : ''}</td><td>${esc(t.cat)}</td><td>${(t.months || []).map(mShort).join(', ') || (t.allMonths ? 'all months' : '')}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${esc(x.desc)}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
   </tbody></table></div></div>`));
 }
 
 /* ---------------- cash book ---------------- */
 function ledger(v) {
   const st = S.ledger;
-  v.append(h(`<div class="head"><div><h1>Cash book</h1><p>Every line of the daily cash book, cleaned, plus new entries made on this device.</p></div><div class="toolbar" id="tb"></div></div>`));
+  v.append(h(`<div class="head"><div><h1>Cash book</h1><p>Every line of the daily cash book, cleaned, plus new entries made on the website.</p></div><div class="toolbar" id="tb"></div></div>`));
   const tb = $('#tb', v);
   const q = document.createElement('input'); q.type = 'search'; q.className = 'search'; q.placeholder = 'Search description or apartment'; q.value = st.q; q.setAttribute('aria-label', 'Search cash book');
   const ms = document.createElement('select'); ms.innerHTML = `<option value="all">All months</option>` + M.months.map(m => `<option value="${m}" ${st.month === m ? 'selected' : ''}>${mLabel(m)}</option>`).join('');
   const cats = [...new Set(M.tx.map(t => t.cat))].sort();
-  const cs = document.createElement('select'); cs.innerHTML = `<option value="all">All categories</option>` + cats.map(c => `<option ${st.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const cs = document.createElement('select'); cs.innerHTML = `<option value="all">All categories</option>` + cats.map(c => `<option value="${esc(c)}" ${st.cat === c ? 'selected' : ''}>${esc(t(c))}</option>`).join('');
   const ds = document.createElement('select'); ds.innerHTML = [['all','In and out'],['in','Money in'],['out','Money out'],['none','No amount']].map(([a, b]) => `<option value="${a}" ${st.dir === a ? 'selected' : ''}>${b}</option>`).join('');
   const fl = h(`<label class="check"><input type="checkbox" ${st.flagged ? 'checked' : ''}> Flagged only</label>`).firstChild;
   const ex = document.createElement('button'); ex.className = 'btn sm'; ex.textContent = 'Download Excel';
@@ -535,14 +638,14 @@ function ledger(v) {
   }
   function draw() {
     const inc = list.reduce((a, t) => a + (t.inc || 0), 0), exp = list.reduce((a, t) => a + (t.exp || 0), 0);
-    $('#tsum', v).innerHTML = `<span><b>${list.length}</b> lines</span><span>In <b class="num">${fmt(inc)}</b></span><span>Out <b class="num">${fmt(exp)}</b></span><span>Net <b class="num">${fmt(inc - exp)}</b></span>`;
+    $('#tsum', v).innerHTML = `<span><b>${t('{n} lines', {n:list.length})}</b></span><span>${t('In')} <b class="num">${fmt(inc)}</b></span><span>${t('Out')} <b class="num">${fmt(exp)}</b></span><span>${t('Net')} <b class="num">${fmt(inc - exp)}</b></span>`;
     const pages = Math.max(1, Math.ceil(list.length / PAGE)); st.page = Math.min(st.page, pages - 1);
     const rows = list.slice(st.page * PAGE, st.page * PAGE + PAGE);
     const th = (k, l, c = '') => `<th data-sort="${k}" class="${c}">${l}${st.sort === k ? `<span class="arr">${st.sdir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
     $('#tw', v).innerHTML = `<table><thead><tr>${th('id','#')}${th('date','Date')}${th('desc','Description')}${th('cat','Category')}${th('unit','Apt')}<th>Months</th>${th('inc','In','n')}${th('exp','Out','n')}<th>Source</th></tr></thead><tbody>
-      ${rows.map(t => `<tr><td class="faint">${t.local ? '<span class="pill info">new</span>' : t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${esc(t.desc)}${t.note ? `<br><span class="faint small">${esc(t.note)}</span>` : ''}${t.flags ? `<br><span class="flag">${esc(t.flags)}</span>` : ''}</td><td>${esc(t.cat)}</td><td>${t.unit ? (M.units.has(t.unit) ? `<a href="#/unit/${t.unit}">${t.unit}</a>` : t.unit) : ''}</td><td>${(t.months || []).map(mShort).join(', ')}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td class="faint small">${t.local ? 'this device' : `${esc(t.sheet)} r${t.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
+      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${esc(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
     </tbody></table>`;
-    $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">Previous</button><span>Page ${st.page + 1} of ${pages}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
+    $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">${t('Previous page')}</button><span>${t('Page {a} of {b}', {a:st.page + 1, b:pages})}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
     $$('#pg button', v).forEach(b => b.onclick = () => { st.page += +b.dataset.p; draw(); card.scrollIntoView({block:'start'}); });
     $$('th[data-sort]', v).forEach(th => th.onclick = () => { const k = th.dataset.sort; if (st.sort === k) st.sdir *= -1; else { st.sort = k; st.sdir = ['inc','exp','date'].includes(k) ? -1 : 1; } filt(); draw(); });
   }
@@ -564,12 +667,12 @@ function entry(v, preUnit) {
   const cats = [...new Set(D.transactions.map(t => t.cat))].filter(c => !/carry-over/.test(c)).sort();
   const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
   const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
-  v.append(h(`<div class="head"><div><h1>New entry</h1><p>Type each receipt as it happens; it is counted straight away. ${SYNC ? 'Entries are encrypted and saved online, so every device sees them.' : 'Entries live only in this browser, and some work computers wipe browser data, so <b>download them before you leave</b> and load the file again if they disappear.'}</p></div><div class="toolbar">${syncPill()}</div></div>
+  v.append(h(`<div class="head"><div><h1>New entry</h1><p>${t('Type each receipt as it happens; it is counted straight away.')} ${SYNC ? t('Entries are encrypted and saved online, so every device sees them.') : t('Entries live only in this browser. Download them before you leave.')}</p></div><div class="toolbar">${syncPill()}</div></div>
   <div class="grid cols-2" style="align-items:start">
   <form class="card form" id="ef" novalidate>
     <div class="field full"><label>Type</label><div id="dirSeg"></div></div>
     <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required value="${todayISO()}"></div>
-    <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option ${c === 'Service fee' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+    <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option value="${esc(c)}" ${c === 'Service fee' ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select></div>
     <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
     <div class="field"><label for="fAmt">Amount (IQD)</label><input id="fAmt" inputmode="numeric" required placeholder="0" autocomplete="off"><small id="amtHint"></small></div>
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
@@ -584,7 +687,7 @@ function entry(v, preUnit) {
   </div>`));
   let dir = 'In';
   const dirSeg = $('#dirSeg', v);
-  const drawSeg = () => { dirSeg.innerHTML = ''; dirSeg.append(seg([['In','Money in'],['Out','Money out']], dir, d => { dir = d; drawSeg(); update(); })); };
+  const drawSeg = () => { dirSeg.innerHTML = ''; dirSeg.append(seg([['In',t('Money in')],['Out',t('Money out')]], dir, d => { dir = d; drawSeg(); update(); })); };
   drawSeg();
   const f = id => $('#' + id, v);
   function selMonths() { return $$('#fMonths input:checked', v).map(i => i.value); }
@@ -598,15 +701,15 @@ function entry(v, preUnit) {
     const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
     const needsUnit = dir === 'In' && UNIT_CATS.includes(cat);
     f('monField').hidden = !(dir === 'In' && (cat === 'Service fee' || cat === 'Electricity'));
-    f('aptField').querySelector('label').textContent = needsUnit ? 'Apartment' : 'Apartment (optional)';
-    f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || 'no resident on file')}</span>${u.billable ? ` · owes ${fmt(u.svcOwed)} service` : ''}${u.elecBal > 0 ? ` · ${fmt(u.elecBal)} electricity` : ''}` : uid ? '<span style="color:var(--bad-text)">Not a known apartment</span>' : '';
+    f('aptField').querySelector('label').textContent = t(needsUnit ? 'Apartment' : 'Apartment (optional)');
+    f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || t('no resident on file'))}</span>${u.billable ? ' · ' + t('owes {x} service', {x:fmt(u.svcOwed)}) : ''}${u.elecBal > 0 ? ' · ' + t('{x} electricity', {x:fmt(u.elecBal)}) : ''}` : uid ? `<span style="color:var(--bad-text)">${t('Not a known apartment')}</span>` : '';
     const ms = selMonths();
     let hint = '';
     if (u && cat === 'Service fee' && ms.length) {
       const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
-      hint = `Table amount for ${ms.map(mShort).join(', ')}: ${fmt(exp)} IQD`;
+      hint = t('Table amount for {m}: {x} IQD', {m:ms.map(mShort).join(', '), x:fmt(exp)});
       f('fAmt').dataset.exp = exp;
-    } else if (u && cat === 'Electricity' && u.elecBal > 0) { hint = `Electricity balance: ${fmt(u.elecBal)} IQD`; f('fAmt').dataset.exp = ''; }
+    } else if (u && cat === 'Electricity' && u.elecBal > 0) { hint = t('Electricity owed: {x} IQD', {x:fmt(u.elecBal)}); f('fAmt').dataset.exp = ''; }
     else f('fAmt').dataset.exp = '';
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
@@ -619,27 +722,27 @@ function entry(v, preUnit) {
     const out = [], cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
     const amt = +String(f('fAmt').value).replace(/[,\s]/g, '');
     const ms = selMonths();
-    if (strict && !(amt > 0)) out.push(['bad', 'Enter an amount greater than zero.']);
-    if (amt && amt % 250) out.push(['warn', 'Amount is not a multiple of 250 IQD. Check for a typo.']);
-    if (amt > 5e6) out.push(['warn', `That is ${fmt(amt)} IQD. Check the number of zeros.`]);
-    if (dir === 'In' && UNIT_CATS.includes(cat) && !u) out.push([strict ? 'bad' : 'warn', uid ? `${uid} is not a known apartment.` : 'Enter the apartment: income for this category must name one.']);
-    if (!f('monField').hidden && !ms.length) out.push([strict ? 'bad' : 'warn', 'Tick the month(s) this payment covers.']);
+    if (strict && !(amt > 0)) out.push(['bad', t('Enter an amount greater than zero.'), 'block']);
+    if (amt && amt % 250) out.push(['warn', t('Amount is not a multiple of 250 IQD. Check for a typo.')]);
+    if (amt > 5e6) out.push(['warn', t('That is {x} IQD. Check the number of zeros.', {x:fmt(amt)})]);
+    if (dir === 'In' && UNIT_CATS.includes(cat) && !u) out.push([strict ? 'bad' : 'warn', uid ? t('{u} is not a known apartment.', {u:uid}) : t('Enter the apartment: income for this category must name one.'), 'block']);
+    if (!f('monField').hidden && !ms.length) out.push([strict ? 'bad' : 'warn', t('Tick the month(s) this payment covers.'), 'block']);
     if (u && ms.length) {
       const dup = ms.filter(m => cat === 'Service fee' ? u.svc[m] && u.svc[m].status !== 'due' : u.tx.some(t => t.cat === cat && (t.months || []).includes(m)));
-      if (dup.length) out.push(['bad', `${u.id} already paid ${cat.toLowerCase()} for ${dup.map(mLabel).join(', ')}. Check before saving: this would be a double payment.`]);
+      if (dup.length) out.push(['bad', t('{u} already paid {c} for {m}. Check before saving: this would be a double payment.', {u:u.id, c:t(cat), m:dup.map(mLabel).join(', ')}), 'dup']);
     }
     const exp = +f('fAmt').dataset.exp;
     if (exp && amt) {
-      if (amt > exp) out.push(['bad', `Higher than the fee table by ${fmt(amt - exp)} IQD. Check the amount, or explain in the note.`]);
-      else if (amt < exp) out.push(['warn', `Lower than the table by ${fmt(exp - amt)} IQD. That is fine for a discount or part month: write the reason in the note.`]);
-      else out.push(['good', 'Matches the fee table.']);
+      if (amt > exp) out.push(['bad', t('Higher than the fee table by {x} IQD. Check the amount, or explain in the note.', {x:fmt(amt - exp)}), 'high']);
+      else if (amt < exp) out.push(['warn', t('Lower than the table by {x} IQD. That is fine for a discount or part month: write the reason in the note.', {x:fmt(exp - amt)})]);
+      else out.push(['good', t('Matches the fee table.')]);
     }
     const rec = f('fRec').value.trim();
-    if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', `Receipt no. ${rec} is already in the cash book.`]);
-    if (u && u.vip && cat === 'Service fee') out.push(['warn', `${u.id} is marked VIP (no service fee).`]);
-    if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', `${u.id} is not on the sales list. Check the apartment number.`]);
+    if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', t('Receipt no. {r} is already in the cash book.', {r:rec}), 'rec']);
+    if (u && u.vip && cat === 'Service fee') out.push(['warn', t('{u} is marked VIP (no service fee).', {u:u.id})]);
+    if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', t('{u} is not on the sales list. Check the apartment number.', {u:u.id})]);
     f('fMsgs').innerHTML = out.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
-    return {ok:!out.some(o => o[0] === 'bad' && /greater than zero|must name|Tick the|not a known/.test(o[1])), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), amt, u, uid, ms, cat};
+    return {ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
   }
   ['fCat','fUnit','fAmt','fRec'].forEach(id => f(id).addEventListener('input', update));
   f('fMonths').addEventListener('change', update);
@@ -649,32 +752,32 @@ function entry(v, preUnit) {
     e.preventDefault();
     const r = validate(true);
     if (!r.ok) { toast('Fix the red messages first.'); return; }
-    const serious = r.warns.filter(w => /double payment|Higher than|already in the cash book/.test(w));
+    const serious = r.serious;
     if (serious.length && !f('fNote').value.trim()) { toast('Write a note explaining the red warning, then save.'); f('fNote').focus(); return; }
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
-      receipt:f('fRec').value.trim() || null, warn:serious.join(' ') || null, saved:new Date().toISOString()});
+      receipt:f('fRec').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     saveEntries(all); build(); updateBadges(); toast('Saved'); f('ef').reset(); drawPend();
   });
   function drawPend() {
     const all = entries();
-    f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
-      ${all.map((e, i) => `<tr><td>${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td><button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button></td></tr>`).join('')}
-      </tbody><tfoot><tr><td colspan="3">${all.length} entries</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
+    f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th>By</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
+      ${all.map((e, i) => `<tr><td style="white-space:nowrap">${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="4">${t('{n} entries', {n:all.length})}</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
     $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
   }
   f('exBtn').onclick = () => { const all = entries(); if (!all.length) return toast('Nothing to download.');
-    xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn})), `entries-${todayISO()}.xlsx`, 'Entries'); };
+    xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn, By:e.by})), `entries-${todayISO()}.xlsx`, 'Entries'); };
   f('imFile').onchange = async e => {
     const file = e.target.files[0]; if (!file || !window.XLSX) return;
     try {
       const wb = XLSX.read(await file.arrayBuffer()); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
       const have = new Set(entries().map(x => [x.date, x.unit, x.inc, x.exp, x.desc].join('|')));
       const add = rows.filter(r => r.Date && r.Item).map(r => ({date:String(r.Date).slice(0,10), cat:r.Category || 'Other (check)', dir:r['Cash out'] ? 'Out' : 'In', inc:+r['Cash in'] || 0, exp:+r['Cash out'] || 0,
-        unit:r['Apt#'] || null, months:String(r.Months || '').split(',').filter(Boolean).map(m => `2026-${String(+m).padStart(2,'0')}`), desc:r.Item, note:r.Note || null, receipt:r['Inv#'] ? String(r['Inv#']) : null, warn:r.Warning || null, saved:new Date().toISOString()}))
+        unit:r['Apt#'] || null, months:String(r.Months || '').split(',').filter(Boolean).map(m => `2026-${String(+m).padStart(2,'0')}`), desc:r.Item, note:r.Note || null, receipt:r['Inv#'] ? String(r['Inv#']) : null, warn:r.Warning || null, by:r.By || (ME && ME.name), saved:new Date().toISOString()}))
         .filter(x => !have.has([x.date, x.unit, x.inc, x.exp, x.desc].join('|')));
-      saveEntries(entries().concat(add)); build(); drawPend(); toast(`Loaded ${add.length} entries`);
+      saveEntries(entries().concat(add)); build(); drawPend(); toast(t('Loaded {n} entries', {n:add.length}));
     } catch (err) { console.error(err); toast('Could not read that file. Use one downloaded from this page.'); }
     e.target.value = '';
   };
@@ -711,21 +814,21 @@ function settings(v) {
   const c = D.config;
   const fees = [['5, 9', 64, 51200], ['7', 98, 78400], ['2, 3', 102, 81600], ['1, 4', 160, 115000], ['6, 8', 201, 135000]];
   let prev = 0;
-  const tiers = c.tariff.map(([w, p]) => { const a = prev + 1, b = w ? prev + w : null; prev = b || prev; return `<tr><td>${fmt(a)} – ${b ? fmt(b) : 'and up'}</td><td class="n">${p}</td></tr>`; }).join('');
+  const tiers = c.tariff.map(([w, p]) => { const a = prev + 1, b = w ? prev + w : null; prev = b || prev; return `<tr><td>${fmt(a)} – ${b ? fmt(b) : t('and up')}</td><td class="n">${p}</td></tr>`; }).join('');
   v.append(h(`<div class="head"><div><h1>Rules</h1><p>How the numbers on this site are calculated. Change these in the build script, then rebuild the data file.</p></div><div class="toolbar"><label class="check"><input type="checkbox" id="incEmpty" ${S.includeEmpty ? 'checked' : ''}> Also charge sold apartments with no sign of living</label></div></div>
   <div class="grid cols-3">
     <div class="card flush"><h2>Service fee (Buildings B and C)</h2><div class="tbl-wrap"><table><thead><tr><th>Last digit</th><th class="n">m²</th><th class="n">IQD / month</th></tr></thead><tbody>${fees.map(f => `<tr><td>${f[0]}</td><td class="n">${f[1]}</td><td class="n">${fmt(f[2])}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>Nov 26 onward</td><td class="n">0%</td></tr></tbody></table></div></div>
+    <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>${t('{m} onward', {m:mLabel('2026-11')})}</td><td class="n">0%</td></tr></tbody></table></div></div>
     <div class="card flush"><h2>Electricity tariff</h2><div class="tbl-wrap"><table><thead><tr><th>kWh in the month</th><th class="n">IQD / kWh</th></tr></thead><tbody>${tiers}</tbody></table></div></div>
   </div>
   <div class="card" style="margin-top:14px"><h2>Calculation rules</h2><ul style="margin:0;padding-left:18px;line-height:1.7">
-    <li>The daily cash book is the source of truth for money in and out.</li>
+    <li>The daily cash book is the source of truth for money in and out, together with the old colour sheet and the October service list for payments that never reached the cash book.</li>
     <li>Service fees start in August 2026 for Building B and December 2026 for Building C, or at the apartment's handover date if later.</li>
     <li>Only apartments that are lived in (resident list, payments or electricity use) are charged, unless the box above is ticked. Sold is not the same as lived in.</li>
     <li>VIP rooms (B201, B207, and apartments marked VIP in the sales list) have no service fee.</li>
     <li>A month counts as paid when a payment names it. Payments that do not name a month fill the earliest unpaid months; these show as "assumed".</li>
     <li>Payments below the table are accepted (discount or part month) and the month counts as paid. Every difference still appears under Issues.</li>
-    <li>Electricity owed = meter bills minus electricity payments. Bills with meter problems are left out. Debt from before June (Qarzi karaba) is not included yet.</li>
+    <li>Electricity owed = unpaid meter bills. Bills with meter problems are left out. Debt from before June (Qarzi karaba) is not included yet.</li>
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
   <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
@@ -733,5 +836,7 @@ function settings(v) {
 }
 
 /* ---------------- boot ---------------- */
-tryRemembered().then(ok => { if (!ok) $('#pw').focus(); });
+applyLang();
+if (/^#s=/.test(location.hash)) statementView(location.hash.slice(3));
+else { fillNames(); tryRemembered().then(ok => { if (!ok) $('#pw').focus(); }); }
 })();

@@ -15,11 +15,14 @@
 <div id="lock" class="lock">
   <form id="lockForm" class="lock-card" autocomplete="on">
     <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Service Times</b><small>Qaiwan Mirador</small></div></div>
+    <label for="who">Name</label>
+    <select id="who" autocomplete="username"></select>
     <label for="pw">Password</label>
     <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
     <label class="check"><input id="remember" type="checkbox"> Keep me signed in on this device</label>
     <button type="submit" class="btn primary" id="unlockBtn">Open</button>
     <p id="lockMsg" class="lock-msg" role="alert"></p>
+    <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select>
   </form>
 </div>
 
@@ -35,6 +38,8 @@
       <a href="#/settings" data-r="settings"><svg viewBox="0 0 24 24"><path d="M4 6h10v2H4zm12-2h2v6h-2zM4 16h4v2H4zm6-2h2v6h-2zm4 2h6v2h-6zm-10-5h6v2H4zm8-2h2v6h-2zm4 2h4v2h-4zm2-5h2v2h-2z"/></svg><span>Rules</span></a>
     </nav>
     <div class="side-foot">
+      <small id="whoAmI"></small>
+      <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select>
       <button id="themeBtn" class="btn ghost sm" type="button" aria-label="Switch light or dark theme">Theme</button>
       <button id="lockBtn" class="btn ghost sm" type="button">Lock</button>
       <small id="builtAt"></small>
@@ -47,6 +52,7 @@
 <script src="vendor/chart.umd.min.js"></script>
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="config.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
