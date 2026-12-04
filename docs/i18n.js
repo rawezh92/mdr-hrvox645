@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Gas card (new)':'کارتی غاز (نوێ)','Gas card (replacement for a lost card)':'کارتی غاز (لەبری کارتی ونبوو)','cards':'کارت','{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.':'{u} پێشتر کارتی غازی کڕیوە. ئەگەر ون بووبێت، نرخی کارتی نوێ 20,000 دینارە.',
     'Price list':'لیستی نرخ','From':'لە','Price (IQD)':'نرخ (دینار)',
     'HD Box':'HD بۆکس','Item':'جۆری کاڵا','Car sticker':'ستیکەری ئۆتۆمبێل','LPG gas':'غازی LPG','HD Box with installation':'HD بۆکس لەگەڵ دانان','HD Box without installation':'HD بۆکس بەبێ دانان','Other (card, etc.)':'تر (کارت، هتد)',
     'How many?':'چەند دانە؟','stickers':'ستیکەر','m³':'مەتر سێجا','boxes':'بۆکس','{q} × {p} = {x} IQD':'{q} × {p} = {x} دینار',
@@ -110,6 +111,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Gas card (new)':'بطاقة غاز (جديدة)','Gas card (replacement for a lost card)':'بطاقة غاز (بدل ضائع)','cards':'بطاقة','{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.':'{u} اشترى بطاقة غاز سابقاً. إذا ضاعت فسعر البدل 20,000 د.ع.',
     'Price list':'قائمة الأسعار','From':'من','Price (IQD)':'السعر (د.ع)',
     'HD Box':'جهاز HD','Item':'المادة','Car sticker':'ملصق سيارة','LPG gas':'غاز LPG','HD Box with installation':'جهاز HD مع التركيب','HD Box without installation':'جهاز HD بدون تركيب','Other (card, etc.)':'أخرى (بطاقة، إلخ)',
     'How many?':'كم العدد؟','stickers':'ملصق','m³':'متر مكعب','boxes':'جهاز','{q} × {p} = {x} IQD':'{q} × {p} = {x} د.ع',

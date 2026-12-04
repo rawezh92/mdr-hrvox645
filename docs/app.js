@@ -53,6 +53,8 @@ const store = {
 const PRICES = {
   sticker:   {cat:'Car sticker & charging card', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
   lpg:       {cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
+  gasCard:   {cat:'LPG gas & gas card', label:'Gas card (new)', unit:'cards', short:'gas card', hist:[['2000-01-01', 40000]]},   // one-time purchase; refills go through the Zenner app as LPG m³
+  gasCardLost:{cat:'LPG gas & gas card', label:'Gas card (replacement for a lost card)', unit:'cards', short:'gas card (lost)', hist:[['2000-01-01', 20000]]},
   hdInstall: {cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
   hdOnly:    {cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
 };
@@ -1024,6 +1026,8 @@ function entry(v, preUnit) {
     }
     const rec = f('fRec').value.trim();
     if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', t('Receipt no. {r} is already in the cash book.', {r:rec}), 'rec']);
+    if (u && !f('itemField').hidden && f('fItem').value === 'gasCard' && u.tx.some(x => x.cat === 'LPG gas & gas card' && /card|kart|karty|karti/i.test(x.desc || '')))
+      out.push(['info', t('{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.', {u:u.id})]);
     if (u && u.vip && cat === 'Service fee') out.push(['warn', t('{u} is marked VIP (no service fee).', {u:u.id})]);
     if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', t('{u} is not on the sales list. Check the apartment number.', {u:u.id})]);
     f('fMsgs').innerHTML = out.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
