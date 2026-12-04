@@ -48,6 +48,15 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+/* price list with history (Rawezh, 4 Dec 2026). The price on the entry's date is used.
+   Dates marked "?" are not confirmed yet. */
+const PRICES = {
+  sticker:   {cat:'Car sticker & charging card', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
+  lpg:       {cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-12-01', 7000]]},  // ? 4,000 before July; ? 7,000 from Dec
+  hdInstall: {cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
+  hdOnly:    {cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
+};
+const priceOn = (k, date) => { let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
 const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
 const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker & charging card','Installation & small jobs','Cleaning & laundry'];
 const CAT_COLORS = {}; // assigned in fixed order on first use
@@ -515,7 +524,7 @@ function invoiceHTML(e) {
       ${row('بڕی پارە', n(amt) + ' دینار')}
       ${row('شێوازی پارەدان', payTxt)}
       ${row('بە نووسین', kuWords(amt) + ' دینار', 1)}
-      ${row('بابەت', esc(KU(e.cat)) + (oldDebt ? ' · قەرزی کۆن (پێش مانگی ٦)' : '') + (months ? ' · مانگی ' + months : ''), 1)}
+      ${row('بابەت', esc(KU(e.item && PRICES[e.item] ? PRICES[e.item].label : e.cat)) + (e.item && e.qty ? ' · ' + kd(e.qty) + ' ' + KU(PRICES[e.item].unit) : '') + (oldDebt ? ' · قەرزی کۆن (پێش مانگی ٦)' : '') + (months ? ' · مانگی ' + months : ''), 1)}
       ${row('باقی وەرنەگیراو', e.writeOff ? n(e.writeOff) + ' دینار (لێخۆشبوون)' : '', 1)}
       ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? e.desc : ''), 1)}
       ${row('تێبینی', esc(note), 1)}
@@ -899,7 +908,7 @@ function xlsx(rows, name, sheet) {
 
 /* ---------------- new entry ---------------- */
 function entry(v, preUnit) {
-  const cats = [...new Set(D.transactions.map(t => t.cat))].filter(c => !/carry-over/.test(c)).sort();
+  const cats = [...new Set([...D.transactions.map(t => t.cat), 'HD Box'])].filter(c => !/carry-over/.test(c)).sort();
   const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
   const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
   v.append(h(`<div class="head"><div><h1>New entry</h1><p>${t('Type each receipt as it happens; it is counted straight away.')} ${SYNC ? t('Entries are encrypted and saved online, so every device sees them.') : t('Entries live only in this browser. Download them before you leave.')}</p></div><div class="toolbar">${syncPill()}</div></div>
@@ -909,6 +918,8 @@ function entry(v, preUnit) {
     <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required value="${todayISO()}"></div>
     <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option value="${esc(c)}" ${c === 'Service fee' ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select></div>
     <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
+    <div class="field" id="itemField" hidden><label for="fItem">Item</label><select id="fItem"></select></div>
+    <div class="field" id="qtyField" hidden><label for="fQty" id="fQtyLab">Quantity</label><input id="fQty" inputmode="decimal" autocomplete="off" value="1"></div>
     <div class="field"><label for="fAmt">Amount (IQD)</label><input id="fAmt" inputmode="numeric" required placeholder="0" autocomplete="off"><small id="amtHint"></small></div>
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
     <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
@@ -957,6 +968,23 @@ function entry(v, preUnit) {
     f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || t('no resident on file'))}</span>${u.billable ? ' · ' + t('owes {x} service', {x:fmt(u.svcOwed)}) : ''}${u.elecBal > 0 ? ' · ' + t('{x} electricity', {x:fmt(u.elecBal)}) : ''}` : uid ? `<span style="color:var(--bad-text)">${t('Not a known apartment')}</span>` : '';
     const ms = selMonths();
     let hint = '';
+    // price-list items: sticker, LPG per m³, HD box
+    const items = Object.entries(PRICES).filter(([, x]) => x.cat === cat);
+    f('itemField').hidden = !items.length;
+    if (items.length) {
+      const keepItem = f('fItem').dataset.cat === cat ? f('fItem').value : items[0][0]; f('fItem').dataset.cat = cat;
+      const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + fmt(priceOn(k, f('fDate').value)) + ' ' + t('IQD')]).concat(cat === 'HD Box' ? [] : [['', t('Other (card, etc.)')]]);
+      f('fItem').innerHTML = opts.map(([k, l]) => `<option value="${k}" ${k === keepItem ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    }
+    const item = items.length && f('fItem').value ? f('fItem').value : null;
+    f('qtyField').hidden = !item;
+    if (item) f('fQtyLab').textContent = t('How many?') + ' (' + t(PRICES[item].unit) + ')';
+    if (item) {
+      const qty = +String(f('fQty').value).replace(',', '.') || 0, price = priceOn(item, f('fDate').value), exp = Math.round(qty * price);
+      hint = t('{q} × {p} = {x} IQD', {q:qty, p:fmt(price), x:fmt(exp)});
+      f('fAmt').dataset.exp = exp || '';
+      if (!f('fAmt').dataset.touched && exp) f('fAmt').value = exp;
+    } else
     if (u && cat === 'Service fee' && ms.length) {
       const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
       hint = t('Table amount for {m}: {x} IQD', {m:ms.map(mShort).join(', '), x:fmt(exp)});
@@ -969,7 +997,7 @@ function entry(v, preUnit) {
     else f('fAmt').dataset.exp = '';
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
-      const short = {'Service fee':'xadamat', 'Electricity':'karaba', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'car sticker'}[cat] || cat;
+      const short = item ? `${+f('fQty').value || 1}${PRICES[item].dec ? 'm3' : ''} ${PRICES[item].short}` : {'Service fee':'xadamat', 'Electricity':'karaba', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'car sticker'}[cat] || cat;
       f('fDesc').value = dir === 'In' ? `${short}${ms.length ? ' mangi ' + ms.map(m => m === 'old' ? 'qarzi kon' : +m.slice(5)).join('+') : ''}${uid ? ' bo ' + uid : ''}` : '';
     }
     drawMonths(); validate(false);
@@ -1002,11 +1030,12 @@ function entry(v, preUnit) {
     const writeOff = out.some(o => o[2] === 'wo') ? exp - amt : 0;
     return {writeOff, ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
   }
-  ['fCat','fUnit','fAmt','fRec'].forEach(id => f(id).addEventListener('input', update));
+  ['fCat','fUnit','fAmt','fRec','fQty','fItem','fDate'].forEach(id => f(id).addEventListener('input', update));
+  f('fAmt').addEventListener('input', () => { f('fAmt').dataset.touched = '1'; });
   f('fMonths').addEventListener('change', update);
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
   f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
-  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; f('fDate').value = todayISO(); update(); }));
+  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); update(); }));
   f('ef').addEventListener('submit', async e => {
     e.preventDefault();
     const r = validate(true);
@@ -1019,7 +1048,7 @@ function entry(v, preUnit) {
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
-      receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
+      item:f('itemField').hidden ? null : (f('fItem').value || null), qty:f('qtyField').hidden ? null : +String(f('fQty').value).replace(',', '.') || null, receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     const saved = all[all.length - 1];
     saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
     setTimeout(() => {
@@ -1086,6 +1115,7 @@ function settings(v) {
   v.append(h(`<div class="head"><div><h1>Rules</h1><p>How the numbers on this site are calculated. Change these in the build script, then rebuild the data file.</p></div><div class="toolbar"><label class="check"><input type="checkbox" id="incEmpty" ${S.includeEmpty ? 'checked' : ''}> Also charge sold apartments with no sign of living</label></div></div>
   <div class="grid cols-3">
     <div class="card flush"><h2>Service fee (Buildings B and C)</h2><div class="tbl-wrap"><table><thead><tr><th>Last digit</th><th class="n">m²</th><th class="n">IQD / month</th></tr></thead><tbody>${fees.map(f => `<tr><td>${f[0]}</td><td class="n">${f[1]}</td><td class="n">${fmt(f[2])}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card flush"><h2>${t('Price list')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Item')}</th><th>${t('From')}</th><th class="n">${t('Price (IQD)')}</th></tr></thead><tbody>${Object.values(PRICES).flatMap(x => x.hist.map(([d, v], i) => `<tr><td>${i ? '' : esc(t(x.label)) + ' <span class="faint small">/ ' + esc(t(x.unit)) + '</span>'}</td><td>${d < '2001' ? '—' : d}</td><td class="n">${fmt(v)}</td></tr>`)).join('')}</tbody></table></div></div>
     <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>${t('{m} onward', {m:mLabel('2026-11')})}</td><td class="n">0%</td></tr></tbody></table></div></div>
     <div class="card flush"><h2>Electricity tariff</h2><div class="tbl-wrap"><table><thead><tr><th>kWh in the month</th><th class="n">IQD / kWh</th></tr></thead><tbody>${tiers}</tbody></table></div></div>
   </div>

@@ -7,6 +7,9 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Price list':'لیستی نرخ','From':'لە','Price (IQD)':'نرخ (دینار)',
+    'HD Box':'HD بۆکس','Item':'جۆری کاڵا','Car sticker':'ستیکەری ئۆتۆمبێل','LPG gas':'غازی LPG','HD Box with installation':'HD بۆکس لەگەڵ دانان','HD Box without installation':'HD بۆکس بەبێ دانان','Other (card, etc.)':'تر (کارت، هتد)',
+    'How many?':'چەند دانە؟','stickers':'ستیکەر','m³':'مەتر سێجا','boxes':'بۆکس','{q} × {p} = {x} IQD':'{q} × {p} = {x} دینار',
     'estimated':'خەمڵێنراو',
     'Old debt (before June)':'قەرزی کۆن (پێش مانگی ٦)','Old debt':'قەرزی کۆن','old debt':'قەرزی کۆن','Tick all unpaid bills':'هەموو پسوولە نەدراوەکان دیاری بکە','Enter the apartment to see its meter bills.':'ژمارەی شوقە بنووسە بۆ بینینی پسوولەکانی کارەبا.',
     'Meter bills ticked: {x} IQD':'پسوولە دیاریکراوەکان: {x} دینار','{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.':'{x} دینار کەمە. ئەم باقییە بچووکە لێخۆشبوونی لێدەکرێت (وەک قەرز ناژمێردرێت) و لە پەڕەی شوقەکە دەردەکەوێت.',
@@ -107,6 +110,9 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Price list':'قائمة الأسعار','From':'من','Price (IQD)':'السعر (د.ع)',
+    'HD Box':'جهاز HD','Item':'المادة','Car sticker':'ملصق سيارة','LPG gas':'غاز LPG','HD Box with installation':'جهاز HD مع التركيب','HD Box without installation':'جهاز HD بدون تركيب','Other (card, etc.)':'أخرى (بطاقة، إلخ)',
+    'How many?':'كم العدد؟','stickers':'ملصق','m³':'متر مكعب','boxes':'جهاز','{q} × {p} = {x} IQD':'{q} × {p} = {x} د.ع',
     'estimated':'تقديري',
     'Old debt (before June)':'دين قديم (قبل حزيران)','Old debt':'دين قديم','old debt':'دين قديم','Tick all unpaid bills':'اختر كل الفواتير غير المدفوعة','Enter the apartment to see its meter bills.':'أدخل رقم الشقة لرؤية فواتير الكهرباء.',
     'Meter bills ticked: {x} IQD':'الفواتير المختارة: {x} د.ع','{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.':'ناقص {x} د.ع. هذا الباقي الصغير يُشطب (لا يُحسب ديناً) ويظهر في صفحة الشقة.',
