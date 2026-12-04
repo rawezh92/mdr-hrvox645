@@ -259,6 +259,13 @@ function build() {
     u.bills.sort((a, b) => a.month.localeCompare(b.month));
     const bills = u.bills.filter(b => b.billable);
     const el = {}; for (const b of bills) el[b.month] = {status:'due', exp:b.bill || 0, kwh:b.kwh, by:[]};
+    // Building C had no meters before October 2026: each month from the receive (handover) date to September
+    // is charged the average of the October and November bills (Rawezh, 4 Dec 2026). No receive date = no estimate.
+    if (u.building === 'C' && u.handover && (el['2026-10'] || el['2026-11'])) {
+      const ref = ['2026-10', '2026-11'].filter(m => el[m]).map(m => el[m].exp);
+      const avg = Math.round(ref.reduce((a, b) => a + b, 0) / ref.length);
+      for (const m of mRange(u.handover.slice(0, 7), '2026-09')) if (!el[m]) el[m] = {status:'due', exp:avg, kwh:null, by:[], est:true};
+    }
     const sheetEl = new Set(c ? c.elecGreen : []);
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     for (const t of etx) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
@@ -279,7 +286,7 @@ function build() {
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
     u.el = el;
-    u.elecBilled = bills.reduce((a, b) => a + (b.bill || 0), 0);
+    u.elecBilled = Object.values(el).reduce((a, x) => a + x.exp, 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
@@ -818,7 +825,7 @@ function unitView(v, id) {
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' ? 'na' : 'paid';
       const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid'}[x.status]);
-      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
+      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   // electricity

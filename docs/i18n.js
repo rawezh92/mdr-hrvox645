@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'estimated':'خەمڵێنراو',
     'Old debt (before June)':'قەرزی کۆن (پێش مانگی ٦)','Old debt':'قەرزی کۆن','old debt':'قەرزی کۆن','Tick all unpaid bills':'هەموو پسوولە نەدراوەکان دیاری بکە','Enter the apartment to see its meter bills.':'ژمارەی شوقە بنووسە بۆ بینینی پسوولەکانی کارەبا.',
     'Meter bills ticked: {x} IQD':'پسوولە دیاریکراوەکان: {x} دینار','{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.':'{x} دینار کەمە. ئەم باقییە بچووکە لێخۆشبوونی لێدەکرێت (وەک قەرز ناژمێردرێت) و لە پەڕەی شوقەکە دەردەکەوێت.',
     'Small remainder written off':'باقیی بچووک لێخۆشبوو','{x} IQD not collected on receipt {r} ({c}, {d})':'{x} دینار وەرنەگیرا لە پسوولەی {r} ({c}، {d})',
@@ -106,6 +107,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'estimated':'تقديري',
     'Old debt (before June)':'دين قديم (قبل حزيران)','Old debt':'دين قديم','old debt':'دين قديم','Tick all unpaid bills':'اختر كل الفواتير غير المدفوعة','Enter the apartment to see its meter bills.':'أدخل رقم الشقة لرؤية فواتير الكهرباء.',
     'Meter bills ticked: {x} IQD':'الفواتير المختارة: {x} د.ع','{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.':'ناقص {x} د.ع. هذا الباقي الصغير يُشطب (لا يُحسب ديناً) ويظهر في صفحة الشقة.',
     'Small remainder written off':'باقٍ صغير مشطوب','{x} IQD not collected on receipt {r} ({c}, {d})':'{x} د.ع لم تُستلم في الوصل {r} ({c}، {d})',
