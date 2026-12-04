@@ -68,7 +68,12 @@ const priceOn = (k, date) => { if (PRICES[k].base) return priceOn(PRICES[k].per,
 const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
 /* the cash book had stickers and EV charging cards in one category; they are different things (Rawezh, 4 Dec 2026) */
 const EV_RE = /card|kart|karty|karti|cardi|carti|charg|sha7n|shahn/i;
+/* corrections Rawezh gave for single cash-book lines (shown as a note; the spreadsheet is not changed) */
+const LINE_NOTES = {
+  936: 'Gas card + 5 m³ LPG (40,000 + 35,000). The card was not written. Rawezh 95% sure, 4 Dec 2026; still to check.',
+};
 function splitCat(t) {
+  if (LINE_NOTES[t.id] && !t.local) t = {...t, note:[t.note, LINE_NOTES[t.id]].filter(Boolean).join(' · ')};
   if (t.cat !== 'Car sticker & charging card') return t;
   const out = t.dir === 'Out' || (t.exp && !t.inc), d = t.desc || '';
   // money out filed under stickers by mistake (Rawezh, 4 Dec 2026): sand for the gardens, staff car trips, a PC charger
@@ -879,7 +884,7 @@ function unitView(v, id) {
   // payments
   const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
-    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
   </tbody></table></div></div>`));
 }
 
