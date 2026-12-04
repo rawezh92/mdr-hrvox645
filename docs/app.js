@@ -339,6 +339,84 @@ function readingsView(v) {
   });
 }
 
+/* ---------------- end-of-shift cash count ----------------
+   Expected cash = what was left in the drawer at the last count + cash taken in − cash paid out since then
+   (entries typed on this site, paid in cash; FIB and transfers are left out). Counts are encrypted like entries
+   and can't be changed or deleted afterwards. */
+let COUNTS = [], COUNT_STATE = 'off';
+const NOTES = [50000, 25000, 10000, 5000, 1000, 500, 250];
+async function loadCounts() {
+  if (!SYNC || !EKEY) return;
+  try {
+    const rows = await api('GET', 'shift_counts?select=id,iv,payload,created_at&order=created_at.asc');
+    COUNTS = (await Promise.all(rows.map(decRow))).filter(Boolean); COUNT_STATE = 'ok';
+  } catch (err) { console.error(err); COUNT_STATE = /PGRST205|42P01|does not exist|404/.test(String(err)) ? 'missing' : 'offline'; }
+}
+const isCash = e => !/paid by /.test(e.note || '');
+function shiftSince(at) {
+  const es = entries().filter(e => isCash(e) && (!at || (e.saved || '') > at)).sort((a, b) => (a.saved || '').localeCompare(b.saved || ''));
+  return {es, cin:es.reduce((a, e) => a + (+e.inc || 0), 0), cout:es.reduce((a, e) => a + (+e.exp || 0), 0)};
+}
+function countView(v) {
+  const can = ME && ME.role !== 'viewer';
+  v.append(h(`<div class="head"><div><h1>Cash count</h1><p>At the end of each shift, count the cash in the drawer. The site compares it with the cash entries typed since the last count.</p></div></div>`));
+  if (!SYNC) { v.append(h(`<p class="msg warn">${t('Online store is not set up.')}</p>`)); return; }
+  if (COUNT_STATE === 'missing') { v.append(h(`<div class="msg warn">${t('The cash count table is not set up yet. Run supabase/meter.sql in Supabase (SQL Editor > New query > Run).')}</div>`)); return; }
+  if (COUNT_STATE === 'off') { v.append(h(`<p class="muted">${t('Loading…')}</p>`)); loadCounts().then(() => { if (location.hash.startsWith('#/count')) render(); }); return; }
+  if (COUNT_STATE === 'offline') v.append(h(`<p class="msg bad">${t('Could not reach the online store. Showing what was loaded before.')}</p>`));
+  const last = COUNTS[COUNTS.length - 1] || null;
+  const sh = shiftSince(last && last.at), start = last ? (last.keep || 0) : null, expected = last ? start + sh.cin - sh.cout : null;
+  const tm = x => esc(new Date(x).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short'}));
+  v.append(h(`<div class="grid cols-2 cc">
+    <div class="card"><h2>${t('Since the last count')}</h2>
+      ${last ? `<p class="muted small">${t('Last count: {t} by {name}', {t:tm(last.at), name:esc(last.by || '')})}</p>` : `<p class="msg">${t('This is the first count. It sets the starting amount; the next count will be compared with it.')}</p>`}
+      <div class="cc-sum">
+        <div><span>${t('Left in the drawer')}</span><b>${last ? fmt(start) : '—'}</b></div>
+        <div class="in"><span>↓ ${t('Cash in')}</span><b>+${fmt(sh.cin)}</b></div>
+        <div class="out"><span>↑ ${t('Cash out')}</span><b>−${fmt(sh.cout)}</b></div>
+        <div class="tot"><span>${t('Should be in the drawer')}</span><b>${last ? fmt(expected) : '—'}</b></div>
+      </div>
+      <details><summary class="small">${t('{n} cash entries', {n:sh.es.length})}</summary><div class="tbl-wrap"><table class="small"><tbody>${sh.es.map(e => `<tr class="${e.inc ? 'row-in' : 'row-out'}"><td>${esc(e.unit || '')}</td><td>${esc(e.desc || e.cat)}</td><td class="n">${e.inc ? '+' + fmt(e.inc) : '−' + fmt(e.exp)}</td><td class="faint">${esc(e.by || '')}</td></tr>`).join('') || `<tr><td class="faint">${t('None')}</td></tr>`}</tbody></table></div></details>
+      <p class="note small">${t('Payments by FIB or transfer are not counted. Entries must be typed on this site to be included.')}</p>
+    </div>
+    ${can ? `<form class="card" id="ccf"><h2>${t('Count the drawer')}</h2>
+      <div class="cc-notes" dir="ltr">${NOTES.map(n => `<label><span>${fmt(n)}</span><input type="number" min="0" step="1" inputmode="numeric" data-n="${n}" placeholder="0"><em data-x="${n}">0</em></label>`).join('')}
+        <label><span>${t('Other')}</span><input type="number" min="0" step="250" inputmode="numeric" id="ccOther" placeholder="0"><em></em></label></div>
+      <div class="cc-total"><span>${t('Counted')}</span><b id="ccTot">0</b></div>
+      <div id="ccDiff"></div>
+      <label class="small">${t('Taken out of the drawer now (handed to HQ, bank)')}<input type="number" min="0" step="250" id="ccOut" placeholder="0"></label>
+      <label class="small">${t('Note')} <span class="faint" id="ccNoteReq"></span><input id="ccNote" autocomplete="off"></label>
+      <button class="btn primary" type="submit" id="ccSave">${t('Save the count')}</button>
+    </form>` : ''}
+  </div>`));
+  if (COUNTS.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Earlier counts')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('When')}</th><th>${t('By')}</th><th class="n">${t('Expected')}</th><th class="n">${t('Counted')}</th><th class="n">${t('Difference')}</th><th class="n">${t('Taken out')}</th><th>${t('Note')}</th></tr></thead><tbody>
+    ${COUNTS.slice().reverse().slice(0, 40).map(c => `<tr><td style="white-space:nowrap">${tm(c.at)}</td><td>${esc(c.by || '')}</td><td class="n">${c.expected == null ? '—' : fmt(c.expected)}</td><td class="n">${fmt(c.counted)}</td>
+      <td class="n">${c.diff == null ? '<span class="faint">' + t('first count') + '</span>' : c.diff === 0 ? '<span class="pill good">0</span>' : `<span class="pill ${Math.abs(c.diff) <= WRITE_OFF_MAX ? 'warn' : 'bad'}">${c.diff > 0 ? '+' : '−'}${fmt(Math.abs(c.diff))}</span>`}</td>
+      <td class="n">${c.out ? fmt(c.out) : ''}</td><td>${esc(c.note || '')}</td></tr>`).join('')}</tbody></table></div></div>`));
+  const f = $('#ccf', v); if (!f) return;
+  const total = () => NOTES.reduce((a, n) => a + n * (+$(`[data-n="${n}"]`, f).value || 0), 0) + (+$('#ccOther', f).value || 0);
+  const draw = () => {
+    for (const n of NOTES) $(`[data-x="${n}"]`, f).textContent = fmt(n * (+$(`[data-n="${n}"]`, f).value || 0));
+    const c = total(); $('#ccTot', f).textContent = fmt(c);
+    const typed = [...f.querySelectorAll('.cc-notes input')].some(i => i.value !== ''), d = expected == null || !typed ? null : c - expected, box = $('#ccDiff', f);
+    box.className = 'cc-diff ' + (d == null ? '' : d === 0 ? 'good' : Math.abs(d) <= WRITE_OFF_MAX ? 'warn' : 'bad');
+    box.innerHTML = d == null ? '' : d === 0 ? `✓ ${t('Matches')}` : `${d > 0 ? t('Over by {x} IQD', {x:fmt(d)}) : t('Short by {x} IQD', {x:fmt(-d)})}`;
+    $('#ccNoteReq', f).textContent = d ? t('(required: explain the difference)') : '';
+  };
+  f.addEventListener('input', draw); draw();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const counted = total(), d = expected == null ? null : counted - expected, note = $('#ccNote', f).value.trim(), out = +$('#ccOut', f).value || 0;
+    if (d && !note) { toast(t('Write a note explaining the difference, then save.')); $('#ccNote', f).focus(); return; }
+    if (out > counted) { toast(t('You cannot take out more than was counted.')); return; }
+    const notes = {}; for (const n of NOTES) { const q = +$(`[data-n="${n}"]`, f).value || 0; if (q) notes[n] = q; }
+    const rec = {at:new Date().toISOString(), by:ME.name, counted, notes, other:+$('#ccOther', f).value || 0, expected, diff:d, start, cashIn:sh.cin, cashOut:sh.cout, entries:sh.es.length, out, keep:counted - out, note:note || null};
+    const btn = $('#ccSave', f); btn.disabled = true;
+    try { await api('POST', 'shift_counts', await encEntry(rec)); await loadCounts(); render(); toast(t('Count saved')); }
+    catch (err) { console.error(err); btn.disabled = false; toast(t('Could not save. Check the connection and try again.')); }
+  };
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -784,7 +862,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
@@ -805,7 +883,7 @@ function start(data) {
   $('#whoAmI').textContent = t('Signed in as {name}', {name:ME ? ME.name : ''});
   document.body.dataset.role = ME ? ME.role : 'staff';
   build(); updateBadges(); render();
-  syncNow(); loadReadings();
+  syncNow(); loadReadings(); loadCounts();
 }
 function updateBadges() {
   const n = entries().length, b = $('#pendingBadge');

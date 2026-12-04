@@ -297,3 +297,21 @@ tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);
 .rd-act input,.rd-act select{width:150px;padding:6px 8px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
 .sec-h{font-size:15px;margin:6px 0 10px;display:flex;gap:8px;align-items:center}
 @media (max-width:560px){.rd{flex-direction:column}.rd-photo{width:100%;height:200px}.rd-nums{grid-template-columns:repeat(2,1fr)}}
+
+/* end-of-shift cash count */
+.cc-sum{display:grid;gap:6px;margin:10px 0}
+.cc-sum div{display:flex;justify-content:space-between;align-items:baseline;padding:6px 10px;border-radius:8px;background:var(--surface-2)}
+.cc-sum b{font-size:17px;font-variant-numeric:tabular-nums}
+.cc-sum .in b{color:var(--in,var(--good-text))}.cc-sum .out b{color:var(--out,var(--bad-text))}
+.cc-sum .tot{background:var(--accent-soft)}.cc-sum .tot b{font-size:21px}
+.cc-notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.cc-notes label{display:grid;grid-template-columns:62px 1fr;grid-template-rows:auto auto;gap:2px 8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.cc-notes span{font-weight:600;font-variant-numeric:tabular-nums}
+.cc-notes input{width:100%;padding:6px;border:1px solid var(--line-2);border-radius:6px;background:var(--surface);color:var(--text);font:inherit}
+.cc-notes em{grid-column:2;font-style:normal;font-size:11.5px;color:var(--text-2);text-align:end}
+.cc-total{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0;font-size:15px}.cc-total b{font-size:26px;font-variant-numeric:tabular-nums}
+.cc-diff{padding:8px 12px;border-radius:8px;font-weight:600;margin-bottom:10px}.cc-diff:empty{display:none}
+.cc-diff.good{background:var(--good-soft);color:var(--good-text)}.cc-diff.warn{background:var(--warn-soft);color:var(--warn-text)}.cc-diff.bad{background:var(--bad-soft);color:var(--bad-text)}
+#ccf > label{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+#ccf > label input{padding:8px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+body[data-role=viewer] a[data-r=count]{display:none!important}
