@@ -369,6 +369,11 @@ function dashSnap() {   // whole-period dashboard summary for a share link: amou
     dm, owedB:owedBy('B'), owedC:owedBy('C'), incCat:catAgg('incCat'), expCat:catAgg('expCat'), km, kwhB:kwh('B'), kwhC:kwh('C'),
     top:M.unitList.filter(u => u.owed > 0).sort((a, b) => b.owed - a.owed).slice(0, 10).map(u => [u.id, u.svcOwed, Math.max(0, u.elecBal)])};
 }
+async function nextReceiptNo() {   // short running number shared by every device: ST-0001, ST-0002 ...
+  if (!SYNC) return null;
+  try { const [r] = await api('POST', 'receipt_numbers', {}); return r && r.no ? 'ST-' + String(r.no).padStart(4, '0') : null; }
+  catch (err) { console.warn('receipt number', err); return null; }
+}
 async function putShare(st) {
   if (!SYNC) throw new Error('no online store');
   const key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
@@ -473,16 +478,18 @@ function invoiceHTML(e) {
   const u = e.unit && M.units.get(e.unit);
   const isIn = (e.dir || (e.inc ? 'In' : 'Out')) === 'In', amt = isIn ? e.inc : e.exp;
   const no = e.receipt || ('W-' + String(e.saved || '').replace(/\D/g, '').slice(2, 12));
+  const C = isIn ? '#13803a' : '#c62828', Csoft = isIn ? '#e6f4ea' : '#fdecea';
   const n = v => kd(fmt(v));
   const months = (e.months || []).map(m => kd(+m.slice(5, 7))).join(' + ');
   const party = e.party || (u && u.resident) || '';
+  const staff = e.by || '', other = party;
   const pay = /paid by (\w[\w ]*)/.exec(e.note || ''); const payTxt = pay ? (pay[1] === 'FIB' ? 'FIB' : 'گواستنەوە') : 'نەختینە (کاش)';
   const note = (e.note || '').replace(/\s*·?\s*paid by [\w ]+/, '').trim();
   const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایمز', 'کۆپی بەڕێوەبەرایەتی گشتی'];
   const row = (k, v, full) => v ? `<div class="r${full ? ' f' : ''}"><span>${k}</span><b>${v}</b></div>` : '';
   const one = copy => `<section class="inv">
     <header><div class="logo">لۆگۆی<br>سێرڤیس تایمز</div>
-      <div class="ttl"><h1>${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
+      <div class="ttl"><h1><span class="ic">${isIn ? '↓' : '↑'}</span> ${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
       <div class="logo">لۆگۆی<br>قەیوان میرادۆر</div></header>
     <div class="meta"><div>ژمارەی پسوولە: <b dir="ltr">${esc(kd(no))}</b></div><div>بەروار: <b dir="ltr">${esc(kd(String(e.date || '').split('-').reverse().join('/')))}</b></div></div>
     <div class="grid">
@@ -495,7 +502,7 @@ function invoiceHTML(e) {
       ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? e.desc : ''), 1)}
       ${row('تێبینی', esc(note), 1)}
     </div>
-    <footer><div>${isIn ? 'واژووی وەرگر' : 'واژووی پارەدەر'}<i></i><small>${esc(e.by || '')}</small></div><div>${isIn ? 'واژووی پارەدەر' : 'واژووی وەرگر'}<i></i></div><div>مۆر<i></i></div></footer>
+    <footer><div>${isIn ? 'وەرگر (سێرڤیس تایمز)' : 'پارەدەر (سێرڤیس تایمز)'}<i></i><b>${esc(staff)}</b></div><div>${isIn ? 'پارەدەر' : 'وەرگر'}<i></i><b>${esc(other) || '&nbsp;'}</b></div><div>مۆر<i></i><b>&nbsp;</b></div></footer>
   </section>`;
   return `<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><title>${esc(no)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
@@ -506,12 +513,13 @@ html,body{margin:0;line-height:1.45;background:#fff;color:#111;font-family:'Noto
 .page{width:210mm;height:297mm;display:flex;flex-direction:column}
 .inv{height:99mm;padding:5mm 10mm 4mm;display:flex;flex-direction:column;gap:1.6mm;border-bottom:1px dashed #999;font-size:10pt;overflow:hidden}
 .inv:last-child{border-bottom:0}
-header{display:flex;align-items:center;justify-content:space-between;gap:6mm;border-bottom:2px solid #1b64be;padding-bottom:1.5mm}
+header{display:flex;align-items:center;justify-content:space-between;gap:6mm;border-bottom:2.5px solid ${C};padding-bottom:1.5mm}
 .logo{width:26mm;height:14mm;border:1px dashed #9aa5b1;border-radius:2mm;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7pt;color:#7b8794;line-height:1.3}
 .ttl{text-align:center;flex:1}
-h1{margin:0;font-size:14pt;color:#1b64be;line-height:1.25}
+h1{margin:0;font-size:14pt;color:${C};line-height:1.25}
+h1 .ic{display:inline-flex;align-items:center;justify-content:center;width:7mm;height:7mm;border-radius:50%;background:${C};color:#fff;font-size:12pt;vertical-align:middle}
 .sub{font-size:8.5pt;color:#555}
-.copy{display:inline-block;margin-top:1mm;font-size:8pt;background:#eef3fb;color:#1b64be;border-radius:10px;padding:0 3mm}
+.copy{display:inline-block;margin-top:1mm;font-size:8pt;background:${Csoft};color:${C};border-radius:10px;padding:0 3mm}
 .meta{display:flex;justify-content:space-between;font-size:10pt}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:.8mm 8mm;align-content:start}
 .r{display:flex;align-items:baseline;gap:2mm;border-bottom:1px dotted #bbb;padding:0 0 .3mm;min-width:0;line-height:1.55}
@@ -520,8 +528,8 @@ h1{margin:0;font-size:14pt;color:#1b64be;line-height:1.25}
 .r.f{grid-column:1/-1}
 .line{display:inline-block;width:40mm}
 footer{margin-top:auto;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8mm;font-size:9pt;color:#555;text-align:center}
-footer i{display:block;border-bottom:1px solid #666;height:8mm}
-footer small{display:block;font-size:7.5pt}
+footer i{display:block;border-bottom:1px solid #666;height:7mm}
+footer b{display:block;font-size:9.5pt;color:#111;font-weight:600;margin-top:.5mm;min-height:1.3em}
 @media screen{body{background:#e5e7eb}.page{margin:10px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15)}}
 </style></head><body><div class="page">${copies.map(one).join('')}</div></body></html>`;
 }
@@ -879,7 +887,7 @@ function entry(v, preUnit) {
   v.append(h(`<div class="head"><div><h1>New entry</h1><p>${t('Type each receipt as it happens; it is counted straight away.')} ${SYNC ? t('Entries are encrypted and saved online, so every device sees them.') : t('Entries live only in this browser. Download them before you leave.')}</p></div><div class="toolbar">${syncPill()}</div></div>
   <div class="grid cols-2" style="align-items:start">
   <form class="card form" id="ef" novalidate>
-    <div class="field full"><label>Type</label><div id="dirSeg"></div></div>
+    <div class="field full"><div id="dirSeg" class="dirpick" role="group" aria-label="Type"></div></div>
     <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required value="${todayISO()}"></div>
     <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option value="${esc(c)}" ${c === 'Service fee' ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select></div>
     <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
@@ -891,13 +899,21 @@ function entry(v, preUnit) {
     <div class="field full"><label for="fDesc">Description</label><input id="fDesc" autocomplete="off" placeholder="Filled in for you; edit if needed"></div>
     <div class="field full"><label for="fNote">Note</label><input id="fNote" autocomplete="off" placeholder="Why the amount differs, who paid, etc."></div>
     <div class="msgs full" id="fMsgs" aria-live="polite"></div>
-    <div class="full toolbar"><button class="btn primary" type="submit">Save entry</button><button class="btn" type="reset">Clear</button></div>
+    <div class="full toolbar"><button class="btn primary save" type="submit" id="fSave">Save entry</button><button class="btn" type="reset">Clear</button></div>
   </form>
   <div class="card flush"><div class="card-head" style="padding:14px 16px 0"><h2>${SYNC ? 'Not yet in the cash book' : 'Saved on this device'}</h2><div class="toolbar"><button class="btn sm" id="exBtn">Download for cash book</button><label class="btn sm" for="imFile">Load saved file</label><input type="file" id="imFile" accept=".xlsx" hidden><button class="btn sm danger" id="clrBtn">Clear after copying</button></div></div><div class="tbl-wrap" id="pend"></div></div>
   </div>`));
   let dir = 'In';
   const dirSeg = $('#dirSeg', v);
-  const drawSeg = () => { dirSeg.innerHTML = ''; dirSeg.append(seg([['In',t('Money in')],['Out',t('Money out')]], dir, d => { dir = d; drawSeg(); update(); })); };
+  const ICON_IN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6zM4 19h16v2H4z"/></svg>';
+  const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 17h-2V6.8l-3.6 3.6L6 9l6-6 6 6-1.4 1.4L13 6.8zM4 19h16v2H4z"/></svg>';
+  const drawSeg = () => {
+    dirSeg.innerHTML = `<button type="button" class="in ${dir === 'In' ? 'on' : ''}" data-d="In" aria-pressed="${dir === 'In'}">${ICON_IN}<span>${t('Money in')}<small>${t('We receive money')}</small></span></button>`
+      + `<button type="button" class="out ${dir === 'Out' ? 'on' : ''}" data-d="Out" aria-pressed="${dir === 'Out'}">${ICON_OUT}<span>${t('Money out')}<small>${t('We pay money')}</small></span></button>`;
+    $$('button', dirSeg).forEach(b => b.onclick = () => { dir = b.dataset.d; drawSeg(); update(); });
+    const ef = $('#ef', v); ef.classList.toggle('dir-in', dir === 'In'); ef.classList.toggle('dir-out', dir === 'Out');
+    const sv = $('#fSave', v); if (sv) sv.innerHTML = (dir === 'In' ? ICON_IN : ICON_OUT) + t(dir === 'In' ? 'Save money in' : 'Save money out');
+  };
   drawSeg();
   const f = id => $('#' + id, v);
   function selMonths() { return $$('#fMonths input:checked', v).map(i => i.value); }
@@ -961,27 +977,30 @@ function entry(v, preUnit) {
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
   f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
   f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; f('fDate').value = todayISO(); update(); }));
-  f('ef').addEventListener('submit', e => {
+  f('ef').addEventListener('submit', async e => {
     e.preventDefault();
     const r = validate(true);
     if (!r.ok) { toast('Fix the red messages first.'); return; }
     const serious = r.serious;
     if (serious.length && !f('fNote').value.trim()) { toast('Write a note explaining the red warning, then save.'); f('fNote').focus(); return; }
+    const sv = f('fSave'); sv.disabled = true;
+    const recNo = f('fRec').value.trim() || await nextReceiptNo();
+    sv.disabled = false;
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
-      receipt:f('fRec').value.trim() || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
+      receipt:recNo || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     const saved = all[all.length - 1];
     saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
     setTimeout(() => {
-      f('fMsgs').innerHTML = `<div class="msg good" style="display:flex;align-items:center;justify-content:space-between;gap:10px">${t('Saved')}<button class="btn primary sm" type="button" id="printLast">${t('Print receipt')}</button></div>`;
+      f('fMsgs').innerHTML = `<div class="msg good" style="display:flex;align-items:center;justify-content:space-between;gap:10px">${t('Saved')}<button class="btn primary sm" type="button" id="printLast">🖨 ${t('Print receipt')}${saved.receipt ? ' · ' + esc(saved.receipt) : ''}</button></div>`;
       f('printLast').onclick = () => printInvoice(saved);
     }, 30);
   });
   function drawPend() {
     const all = entries();
     f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th>By</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
-      ${all.map((e, i) => `<tr><td style="white-space:nowrap">${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
+      ${all.map((e, i) => `<tr class="${e.inc ? 'row-in' : 'row-out'}"><td style="white-space:nowrap">${e.inc ? '<span class="dir-dot in">↓</span>' : '<span class="dir-dot out">↑</span>'} ${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${esc(e.desc)}${e.note ? `<br><span class="faint small">${esc(e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="4">${t('{n} entries', {n:all.length})}</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
     $$('[data-print]', v).forEach(b => b.onclick = () => printInvoice(entries()[+b.dataset.print]));
     $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });

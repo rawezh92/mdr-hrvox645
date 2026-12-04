@@ -35,3 +35,16 @@ drop policy if exists "make a share" on public.shares;
 create policy "make a share" on public.shares for insert to anon with check (true);
 grant select, insert on public.shares to anon;
 notify pgrst, 'reload schema';
+
+-- Short running receipt numbers (ST-0001, ST-0002 ...) shared by every device.
+create table if not exists public.receipt_numbers (
+  no bigint generated always as identity primary key,
+  made_at timestamptz not null default now()
+);
+alter table public.receipt_numbers enable row level security;
+drop policy if exists "take a number" on public.receipt_numbers;
+create policy "take a number" on public.receipt_numbers for insert to anon with check (true);
+drop policy if exists "see a number" on public.receipt_numbers;
+create policy "see a number" on public.receipt_numbers for select to anon using (true);
+grant select, insert on public.receipt_numbers to anon;
+notify pgrst, 'reload schema';

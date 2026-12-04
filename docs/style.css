@@ -241,3 +241,26 @@ body:not([data-role=admin]) #clrBtn{display:none}
 .qs-list .who small{display:block;color:var(--text-3);font-size:12px}
 .qs-list .empty{padding:12px;color:var(--text-2)}
 @media (max-width:860px){.qbar{padding:8px 16px}.qbar kbd{display:none}.qs-list{inset-inline:8px;width:auto}}
+
+/* money in / money out: different at a glance */
+:root{--in:#13803a;--in-soft:#e6f4ea;--out:#c62828;--out-soft:#fdecea}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--in-soft:#12301b;--out-soft:#3a1516}}
+:root[data-theme=dark]{--in-soft:#12301b;--out-soft:#3a1516}
+.dirpick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dirpick button{display:flex;align-items:center;gap:12px;padding:12px 14px;border:2px solid var(--line-2);border-radius:12px;background:var(--surface);font:inherit;font-size:17px;font-weight:700;cursor:pointer;color:var(--text-2);text-align:start}
+.dirpick button small{display:block;font-size:12px;font-weight:400;color:var(--text-3)}
+.dirpick svg{width:40px;height:40px;flex:none;border-radius:50%;padding:8px;fill:#fff}
+.dirpick .in svg{background:var(--in)}.dirpick .out svg{background:var(--out)}
+.dirpick button:not(.on){opacity:.6}
+.dirpick .in.on{border-color:var(--in);background:var(--in-soft);color:var(--in)}
+.dirpick .out.on{border-color:var(--out);background:var(--out-soft);color:var(--out)}
+#ef.dir-in{border-top:6px solid var(--in)}
+#ef.dir-out{border-top:6px solid var(--out);background:color-mix(in srgb,var(--out-soft) 45%,var(--surface))}
+#ef .save svg{width:18px;height:18px;fill:currentColor}
+#ef.dir-in .save{background:var(--in);border-color:var(--in);color:#fff}
+#ef.dir-out .save{background:var(--out);border-color:var(--out);color:#fff}
+tr.row-in td:first-child{border-inline-start:4px solid var(--in)}
+tr.row-out td:first-child{border-inline-start:4px solid var(--out)}
+tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);font-weight:600}
+.dir-dot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:#fff;font-size:12px;font-weight:700}
+.dir-dot.in{background:var(--in)}.dir-dot.out{background:var(--out)}
