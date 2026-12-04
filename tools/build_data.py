@@ -100,8 +100,7 @@ config = dict(
         'B1501': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
         'B2401': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
         'C2004': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
-        'B308': {'type':'discount', 'reason':'Discount approved by Shekh Mahmud'},
-        'B408': {'type':'discount', 'reason':'Discount approved by Shekh Mahmud'},
+        # B308 and B408 had Shekh Mahmud's discount until November 2026; full fee from December (Rawezh, 4 Dec 2026)
     },
 )
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,

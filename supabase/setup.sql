@@ -1,5 +1,5 @@
 -- Service Times: shared store for entries typed on the website.
--- Paste this whole file into Supabase > SQL Editor > New query, then click Run.
+-- Safe to run more than once. Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 -- Each entry is encrypted in the browser with the site password before it is sent,
 -- so Supabase only ever holds unreadable text.
 create table if not exists public.entries (
@@ -10,8 +10,11 @@ create table if not exists public.entries (
   archived boolean not null default false   -- true once copied into the cash book
 );
 alter table public.entries enable row level security;
+drop policy if exists "site can read" on public.entries;
 create policy "site can read"   on public.entries for select to anon using (true);
+drop policy if exists "site can add" on public.entries;
 create policy "site can add"    on public.entries for insert to anon with check (true);
+drop policy if exists "site can archive" on public.entries;
 create policy "site can archive" on public.entries for update to anon using (true) with check (true);
 -- No delete policy: nothing can be erased from the website.
 -- Newer Supabase projects do not give the website's role access to new tables automatically:
@@ -26,7 +29,9 @@ create table if not exists public.shares (
   payload text not null
 );
 alter table public.shares enable row level security;
+drop policy if exists "read a share" on public.shares;
 create policy "read a share" on public.shares for select to anon using (true);
+drop policy if exists "make a share" on public.shares;
 create policy "make a share" on public.shares for insert to anon with check (true);
 grant select, insert on public.shares to anon;
 notify pgrst, 'reload schema';
