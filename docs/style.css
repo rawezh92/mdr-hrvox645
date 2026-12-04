@@ -264,3 +264,6 @@ tr.row-out td:first-child{border-inline-start:4px solid var(--out)}
 tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);font-weight:600}
 .dir-dot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:#fff;font-size:12px;font-weight:700}
 .dir-dot.in{background:var(--in)}.dir-dot.out{background:var(--out)}
+
+.chips label .chip-amt{margin-inline-start:6px;color:var(--text-3);font-size:11px}
+.chips label.old{border-style:dashed}

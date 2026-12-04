@@ -14,8 +14,8 @@ const DICT = () => (window.I18N && window.I18N[LANG]) || {};
 const t = (k, v) => { let s = (LANG !== 'en' && DICT()[k]) || k; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
 const MNAMES = () => (window.I18N && window.I18N.months[LANG]) || window.I18N.months.en;
 const kd = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);   // Kurdish digits, used for month numbers
-const mLabel = k => !k ? '—' : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
-const mShort = k => LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
+const mLabel = k => !k ? '—' : k === 'old' ? t('Old debt (before June)') : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+const mShort = k => k === 'old' ? t('Old debt') : LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
 const RTL = () => LANG !== 'en';
 /* translate fixed text already in the DOM (headings, labels, buttons, table heads, categories) */
 const ATTRS = ['placeholder','title','aria-label'];
@@ -48,6 +48,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
 const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker & charging card','Installation & small jobs','Cleaning & laundry'];
 const CAT_COLORS = {}; // assigned in fixed order on first use
 
@@ -282,6 +283,8 @@ function build() {
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
+    u.writeOffs = u.tx.filter(t => t.writeOff > 0);
+    for (const w of u.writeOffs) u.issues.push({kind:'Small remainder written off', text:t('{x} IQD not collected on receipt {r} ({c}, {d})', {x:fmt(w.writeOff), r:w.receipt || '—', c:t(w.cat), d:w.date || '?'})});
     u.kwh = bills.reduce((a, b) => a + (b.kwh || 0), 0);
     u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal);
     // ---- issues
@@ -480,7 +483,9 @@ function invoiceHTML(e) {
   const no = e.receipt || ('W-' + String(e.saved || '').replace(/\D/g, '').slice(2, 12));
   const C = isIn ? '#13803a' : '#c62828', Csoft = isIn ? '#e6f4ea' : '#fdecea';
   const n = v => kd(fmt(v));
-  const months = (e.months || []).map(m => kd(+m.slice(5, 7))).join(' + ');
+  const mn = (e.months || []).filter(m => m !== 'old').map(m => +m.slice(5, 7));
+  const months = mn.length > 2 && mn.every((x, i) => !i || x === mn[i - 1] + 1) ? kd(mn[0]) + ' تا ' + kd(mn[mn.length - 1]) : mn.map(kd).join(' + ');
+  const oldDebt = (e.months || []).includes('old');
   const party = e.party || (u && u.resident) || '';
   const staff = e.by || '', other = party;
   const pay = /paid by (\w[\w ]*)/.exec(e.note || ''); const payTxt = pay ? (pay[1] === 'FIB' ? 'FIB' : 'گواستنەوە') : 'نەختینە (کاش)';
@@ -498,7 +503,8 @@ function invoiceHTML(e) {
       ${row('بڕی پارە', n(amt) + ' دینار')}
       ${row('شێوازی پارەدان', payTxt)}
       ${row('بە نووسین', kuWords(amt) + ' دینار', 1)}
-      ${row('بابەت', esc(KU(e.cat)) + (months ? ' · مانگی ' + months : ''), 1)}
+      ${row('بابەت', esc(KU(e.cat)) + (oldDebt ? ' · قەرزی کۆن (پێش مانگی ٦)' : '') + (months ? ' · مانگی ' + months : ''), 1)}
+      ${row('باقی وەرنەگیراو', e.writeOff ? n(e.writeOff) + ' دینار (لێخۆشبوون)' : '', 1)}
       ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? e.desc : ''), 1)}
       ${row('تێبینی', esc(note), 1)}
     </div>
@@ -920,8 +926,14 @@ function entry(v, preUnit) {
   function drawMonths() {
     const u = M.units.get(f('fUnit').value.trim().toUpperCase());
     const cat = f('fCat').value, keep = new Set(selMonths());
-    const paid = m => { if (!u) return false; if (cat === 'Service fee') return u.svc[m] && u.svc[m].status !== 'due'; return u.tx.some(t => t.cat === cat && (t.months || []).includes(m)); };
-    f('fMonths').innerHTML = dm.map(m => `<label class="${paid(m) ? 'paid' : ''}" title="${paid(m) ? 'already paid' : ''}"><input type="checkbox" value="${m}" ${keep.has(m) ? 'checked' : ''}>${mLabel(m)}</label>`).join('');
+    const isEl = cat === 'Electricity';
+    const paid = m => { if (!u) return false; if (cat === 'Service fee') return u.svc[m] && u.svc[m].status !== 'due'; if (isEl && m !== 'old' && u.el[m]) return u.el[m].status !== 'due'; return u.tx.some(t => t.cat === cat && (t.months || []).includes(m)); };
+    const list = isEl ? ['old', ...(u ? Object.keys(u.el).sort() : [])] : dm;
+    const amtOf = m => isEl && u && u.el[m] ? `<small class="chip-amt">${fmt(u.el[m].exp)}</small>` : '';
+    f('fMonths').innerHTML = list.map(m => `<label class="${paid(m) ? 'paid' : ''} ${m === 'old' ? 'old' : ''}" title="${paid(m) ? 'already paid' : ''}"><input type="checkbox" value="${m}" ${keep.has(m) ? 'checked' : ''}>${mLabel(m)}${amtOf(m)}</label>`).join('')
+      + (isEl && u && u.elecUnpaidMonths.length ? `<button type="button" class="btn sm" id="allUnpaid">${t('Tick all unpaid bills')}</button>` : '')
+      + (isEl && !u ? `<small class="faint">${t('Enter the apartment to see its meter bills.')}</small>` : '');
+    const au = f('allUnpaid'); if (au) au.onclick = () => { $$('#fMonths input', v).forEach(i => { if (u.elecUnpaidMonths.includes(i.value)) i.checked = true; }); update(); };
   }
   function update() {
     const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
@@ -937,12 +949,16 @@ function entry(v, preUnit) {
       const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
       hint = t('Table amount for {m}: {x} IQD', {m:ms.map(mShort).join(', '), x:fmt(exp)});
       f('fAmt').dataset.exp = exp;
+    } else if (u && cat === 'Electricity' && ms.some(m => u.el[m])) {
+      const exp = ms.filter(m => u.el[m]).reduce((a, m) => a + u.el[m].exp, 0);
+      hint = t('Meter bills ticked: {x} IQD', {x:fmt(exp)}) + (ms.includes('old') ? ' + ' + t('old debt') : '');
+      f('fAmt').dataset.exp = ms.includes('old') ? '' : exp;
     } else if (u && cat === 'Electricity' && u.elecBal > 0) { hint = t('Electricity owed: {x} IQD', {x:fmt(u.elecBal)}); f('fAmt').dataset.exp = ''; }
     else f('fAmt').dataset.exp = '';
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
       const short = {'Service fee':'xadamat', 'Electricity':'karaba', 'LPG gas & gas card':'LPG', 'Car sticker & charging card':'car sticker'}[cat] || cat;
-      f('fDesc').value = dir === 'In' ? `${short}${ms.length ? ' mangi ' + ms.map(m => +m.slice(5)).join('+') : ''}${uid ? ' bo ' + uid : ''}` : '';
+      f('fDesc').value = dir === 'In' ? `${short}${ms.length ? ' mangi ' + ms.map(m => m === 'old' ? 'qarzi kon' : +m.slice(5)).join('+') : ''}${uid ? ' bo ' + uid : ''}` : '';
     }
     drawMonths(); validate(false);
   }
@@ -962,6 +978,7 @@ function entry(v, preUnit) {
     const exp = +f('fAmt').dataset.exp;
     if (exp && amt) {
       if (amt > exp) out.push(['bad', t('Higher than the fee table by {x} IQD. Check the amount, or explain in the note.', {x:fmt(amt - exp)}), 'high']);
+      else if (amt < exp && exp - amt <= WRITE_OFF_MAX) out.push(['info', t('{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.', {x:fmt(exp - amt)}), 'wo']);
       else if (amt < exp) out.push(['warn', t('Lower than the table by {x} IQD. That is fine for a discount or part month: write the reason in the note.', {x:fmt(exp - amt)})]);
       else out.push(['good', t('Matches the fee table.')]);
     }
@@ -970,7 +987,8 @@ function entry(v, preUnit) {
     if (u && u.vip && cat === 'Service fee') out.push(['warn', t('{u} is marked VIP (no service fee).', {u:u.id})]);
     if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', t('{u} is not on the sales list. Check the apartment number.', {u:u.id})]);
     f('fMsgs').innerHTML = out.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
-    return {ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
+    const writeOff = out.some(o => o[2] === 'wo') ? exp - amt : 0;
+    return {writeOff, ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
   }
   ['fCat','fUnit','fAmt','fRec'].forEach(id => f(id).addEventListener('input', update));
   f('fMonths').addEventListener('change', update);
@@ -989,7 +1007,7 @@ function entry(v, preUnit) {
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
-      receipt:recNo || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
+      receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     const saved = all[all.length - 1];
     saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
     setTimeout(() => {
@@ -1006,7 +1024,7 @@ function entry(v, preUnit) {
     $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
   }
   f('exBtn').onclick = () => { const all = entries(); if (!all.length) return toast('Nothing to download.');
-    xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn, By:e.by})), `entries-${todayISO()}.xlsx`, 'Entries'); };
+    xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => m === 'old' ? 'old' : +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn, By:e.by})), `entries-${todayISO()}.xlsx`, 'Entries'); };
   f('imFile').onchange = async e => {
     const file = e.target.files[0]; if (!file || !window.XLSX) return;
     try {
