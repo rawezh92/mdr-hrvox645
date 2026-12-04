@@ -738,6 +738,12 @@ function dashboard(v) {
       b.disabled = false; b.textContent = t('Share dashboard');
     };
   }
+  // flags first: always visible when the site opens (Rawezh, 4 Dec 2026)
+  const fl = {}; for (const u of M.unitList) for (const x of u.issues) { const k = x.kind; fl[k] = fl[k] || {n:0, bad:0, units:new Set()}; fl[k].n++; if (x.bad) fl[k].bad++; fl[k].units.add(u.id); }
+  const flags = Object.entries(fl).sort((a, b) => b[1].bad - a[1].bad || b[1].n - a[1].n);
+  if (flags.length) v.append(h(`<div class="card flags" style="margin-bottom:14px"><div class="card-head"><h2>⚑ ${t('Flags to check')} <span class="faint">(${flags.reduce((a, x) => a + x[1].n, 0)})</span></h2><a class="btn sm" href="#/issues">${t('Open the Issues page')}</a></div>
+    <div class="flag-chips">${flags.map(([k, x]) => `<a class="flag-chip ${x.bad ? 'bad' : ''}" href="#/units"><b>${x.n}</b> ${esc(t(k))} <span class="small">· ${t('{n} apartments', {n:x.units.size})}</span></a>`).join('')}</div></div>`));
+  $$('.flag-chip', v).forEach(a => a.onclick = () => { S.units.status = 'issues'; });
   v.append(h(`<div class="grid kpis">
     <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>

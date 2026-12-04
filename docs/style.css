@@ -267,3 +267,8 @@ tr.row-in td.n{color:var(--in);font-weight:600}tr.row-out td.n{color:var(--out);
 
 .chips label .chip-amt{margin-inline-start:6px;color:var(--text-3);font-size:11px}
 .chips label.old{border-style:dashed}
+
+.flag-chips{display:flex;flex-wrap:wrap;gap:8px}
+.flag-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--warn-soft);color:var(--warn-text);text-decoration:none;font-size:13px}
+.flag-chip.bad{background:var(--bad-soft);color:var(--bad-text)}
+.flag-chip b{font-size:14px}
