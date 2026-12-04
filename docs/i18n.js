@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Find an apartment: number, name, phone or car plate':'شوقە بدۆزەرەوە: ژمارە، ناو، تەلەفۆن یان ژمارەی ئۆتۆمبێل','Find an apartment':'شوقە بدۆزەرەوە','Owes {x}':'قەرزی {x}','Paid up':'هەمووی داوە','Not lived in':'نیشتەجێی تێدا نییە','No apartment matches.':'هیچ شوقەیەک نەدۆزرایەوە.',
     'Share dashboard':'هاوبەشکردنی داشبۆرد','Dashboard link':'بەستەری داشبۆرد','Dashboard summary':'پوختەی داشبۆرد','Fees owed up to {m}':'قەرز تا {m}','Shared by {n}':'نێردراوە لەلایەن {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'هەرکەسێک ئەم بەستەرەی هەبێت تەنها پوختەیەکی ئەم داشبۆردە دەبینێت بەپێی ئەمڕۆ (کۆی گشتی، هێڵکاری و ژمارەی شوقەکان، بێ ناو و ژمارەی تەلەفۆن). بە تایبەتی بینێرە.',
     'A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.':'وێنەیەکی تەنها-خوێندنەوەیە لە پۆرتاڵی سێرڤیس تایمز. بە تۆمارکردنی پارەدانی نوێ ناگۆڕێت.',
@@ -100,6 +101,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Find an apartment: number, name, phone or car plate':'ابحث عن شقة: الرقم أو الاسم أو الهاتف أو رقم السيارة','Find an apartment':'ابحث عن شقة','Owes {x}':'مستحق {x}','Paid up':'مدفوع بالكامل','Not lived in':'غير مسكونة','No apartment matches.':'لا توجد شقة مطابقة.',
     'Share dashboard':'مشاركة لوحة المعلومات','Dashboard link':'رابط لوحة المعلومات','Dashboard summary':'ملخص لوحة المعلومات','Fees owed up to {m}':'المستحق حتى {m}','Shared by {n}':'أرسله {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'من لديه هذا الرابط يرى ملخصاً للقراءة فقط من لوحة المعلومات حسب تاريخ اليوم (المجاميع والرسوم البيانية وأرقام الشقق، بدون أسماء أو هواتف). أرسله بشكل خاص.',
     'A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.':'لقطة للقراءة فقط من بوابة سيرفس تايمز. لا تتغير عند إدخال دفعات جديدة.',

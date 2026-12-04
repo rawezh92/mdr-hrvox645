@@ -452,6 +452,56 @@ async function statementView(code) {
   draw();
 }
 
+/* ---------------- quick search (front desk) ---------------- */
+const normDigits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const normTxt = s => normDigits(s).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ةه]/g, 'ە').replace(/\s+/g, ' ').trim();
+const phoneKey = s => normDigits(s).replace(/\D/g, '').replace(/^(00)?964/, '').replace(/^0/, '');
+function quickFind(q) {
+  q = normTxt(q); if (!q || !M) return [];
+  const qid = q.replace(/[\s-]/g, '').toUpperCase().replace(/^ب/, 'B').replace(/^س/, 'C');
+  const qd = phoneKey(q), digitsOnly = /^[\d\s+-]+$/.test(q);
+  const out = [];
+  for (const u of M.unitList) {
+    let score = 0;
+    if (u.id === qid) score = 100;
+    else if (/^\d+$/.test(qid) && u.id.slice(1) === qid) score = 90;
+    else if (u.id.startsWith(qid)) score = 70;
+    else if (digitsOnly && (qd.length >= 4 || /^0/.test(q)) && u.phone && phoneKey(u.phone).includes(qd)) score = 60;
+    else if (!digitsOnly && q.length >= 2 && u.resident && normTxt(u.resident).includes(q)) score = normTxt(u.resident).startsWith(q) ? 55 : 50;
+    else if (q.length >= 3 && u.stickers.some(s => normTxt(s.plate).replace(/\s/g, '').includes(q.replace(/\s/g, '')))) score = 40;
+    if (score) out.push([score, u]);
+  }
+  return out.sort((a, b) => b[0] - a[0] || a[1].id.localeCompare(b[1].id, 'en', {numeric:true})).slice(0, 10).map(x => x[1]);
+}
+(() => {
+  const inp = $('#qs'), list = $('#qsList'); if (!inp) return;
+  let hits = [], sel = 0;
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const go = u => { if (!u) return; close(); inp.value = ''; inp.blur(); location.hash = '#/unit/' + u.id; };
+  const draw = () => {
+    hits = quickFind(inp.value); sel = 0;
+    if (!inp.value.trim()) return close();
+    list.innerHTML = hits.length ? hits.map((u, i) => {
+      const owed = (u.billable ? u.svcOwed : 0) + Math.max(0, u.elecBal);
+      const tag = u.special ? `<span class="pill info">${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}</span>` : owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(owed)})}</span>` : u.lived ? `<span class="pill good">${t('Paid up')}</span>` : `<span class="pill">${t('Not lived in')}</span>`;
+      return `<a href="#/unit/${u.id}" role="option" data-i="${i}" class="${i === sel ? 'on' : ''}"><b>${u.id}</b><span class="who"><span class="rtl">${esc(u.resident || '—')}</span><small>${esc(u.phone || '')}${u.stickers.length ? ' · ' + esc(u.stickers.map(s => s.plate).filter(Boolean).join(', ')) : ''}</small></span>${tag}</a>`;
+    }).join('') : `<div class="empty">${t('No apartment matches.')}</div>`;
+    list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+  };
+  const mark = () => $$('a', list).forEach((a, i) => a.classList.toggle('on', i === sel));
+  inp.addEventListener('input', draw);
+  inp.addEventListener('focus', () => inp.value.trim() && draw());
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, hits.length - 1); mark(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); mark(); e.preventDefault(); }
+    else if (e.key === 'Enter') { go(hits[sel]); e.preventDefault(); }
+    else if (e.key === 'Escape') { close(); inp.blur(); }
+  });
+  list.addEventListener('mousedown', e => { const a = e.target.closest('a'); if (a) { e.preventDefault(); go(hits[+a.dataset.i]); } });
+  inp.addEventListener('blur', () => setTimeout(close, 120));
+  document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$('#app').hidden) { e.preventDefault(); inp.focus(); inp.select(); } });
+})();
+
 /* ---------------- router ---------------- */
 const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, issues, settings};
 function render() {

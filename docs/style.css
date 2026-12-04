@@ -225,3 +225,19 @@ body:not([data-role=admin]) #clrBtn{display:none}
 .statement td.n{white-space:normal}
 .statement td.n .small{display:block;line-height:1.3}
 .statement.wide{max-width:1180px}
+
+/* quick search */
+.main{min-width:0;display:flex;flex-direction:column}
+.qbar{position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:8px;padding:10px 28px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.qbar svg{width:18px;height:18px;fill:var(--text-3);flex:none}
+.qbar input{flex:1;min-width:0;max-width:560px;font-size:15px;padding:9px 12px}
+.qbar kbd{font:11px/1 inherit;color:var(--text-3);border:1px solid var(--line-2);border-radius:4px;padding:3px 6px}
+.qs-list{position:absolute;top:calc(100% - 4px);inset-inline-start:54px;width:min(560px,calc(100% - 70px));background:var(--surface);border:1px solid var(--line-2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.14);max-height:70vh;overflow-y:auto}
+.qs-list a{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 12px;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.qs-list a:last-child{border-bottom:0}
+.qs-list a.on,.qs-list a:hover{background:var(--surface-2)}
+.qs-list b{font-size:15px}
+.qs-list .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qs-list .who small{display:block;color:var(--text-3);font-size:12px}
+.qs-list .empty{padding:12px;color:var(--text-2)}
+@media (max-width:860px){.qbar{padding:8px 16px}.qbar kbd{display:none}.qs-list{inset-inline:8px;width:auto}}
