@@ -891,7 +891,7 @@ function unitView(v, id) {
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' ? 'na' : 'paid';
       const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged'}[x.status]);
-      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.est && m !== 'old' && /-0[6-9]$/.test(m) ? ' · ' + t('summer use likely higher') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
+      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   // electricity
@@ -1181,7 +1181,8 @@ function settings(v) {
     <li>A month counts as paid when a payment names it. Payments that do not name a month fill the earliest unpaid months; these show as "assumed".</li>
     <li>Payments below the table are accepted (discount or part month) and the month counts as paid. Every difference still appears under Issues.</li>
     <li>Electricity owed = unpaid meter bills. Bills with meter problems are left out. Old estimated debt from before June (Qarzi karaba, Building B) is owed unless the old sheet marks it green (paid) or the cash book shows the payment. Debts the team decided not to charge are shown but not counted.</li>
-    <li>Building C electricity is metered from October 2026. Months from handover to September are estimated as the average of the October and November bills. Summer use was probably about 3 times higher (AC; Building B used 720–881 kWh a month in summer vs 212–297 in Oct/Nov), so this estimate is in the residents' favour, as decided on 4 Dec 2026.</li>
+    <li>Building C electricity is metered from October 2026. Months from handover to September are estimated as the average of the October and November bills. </li>
+    <li>Recommendation only (nothing is charged from it): electricity and LPG use move in opposite directions. Summer electricity is about 3 times Oct/Nov (AC; Building B 720–881 kWh a month in summer vs 212–297 in Oct/Nov), and LPG rises in winter (boilers). Keep this in mind when estimating or planning.</li>
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
   <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
