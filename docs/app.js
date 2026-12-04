@@ -264,7 +264,12 @@ function build() {
     if (u.building === 'C' && u.handover && (el['2026-10'] || el['2026-11'])) {
       const ref = ['2026-10', '2026-11'].filter(m => el[m]).map(m => el[m].exp);
       const avg = Math.round(ref.reduce((a, b) => a + b, 0) / ref.length);
-      for (const m of mRange(u.handover.slice(0, 7), '2026-09')) if (!el[m]) el[m] = {status:'due', exp:avg, kwh:null, by:[], est:true};
+      // first month by receive day: day 1-12 full month, 13-24 half, 25+ not charged (Rawezh, 4 Dec 2026)
+      const day = +u.handover.slice(8, 10), first = day >= 25 ? 0 : day >= 13 ? 0.5 : 1;
+      for (const m of mRange(u.handover.slice(0, 7), '2026-09')) {
+        const f = m === u.handover.slice(0, 7) ? first : 1;
+        if (f && !el[m]) el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
+      }
     }
     const sheetEl = new Set(c ? c.elecGreen : []);
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
