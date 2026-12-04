@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    'Charging card, new (first time)':'کارتی شەحن، نوێ (یەکەم جار)','Charging card, refill (empty card returned)':'کارتی شەحن، گۆڕینەوە (کارتی بەتاڵ گەڕێنرایەوە)',
     'EV charging card':'کارتی شەحنی ئۆتۆمبێل','Charging card 25,000':'کارتی شەحن 25,000','Charging card 75,000':'کارتی شەحن 75,000',
     'Gas card + LPG (new resident)':'کارتی غاز + LPG (نیشتەجێی نوێ)',
     'Not charged (VIP). Shown in case it is collected one day.':'پارەی لێ وەرناگیرێت (VIP). پیشان دراوە ئەگەر ڕۆژێک وەربگیرێت.','Not charged (VIP). Would be {x} IQD for {n} months to {m}.':'پارەی لێ وەرناگیرێت (VIP). دەبووە {x} دینار بۆ {n} مانگ تا {m}.','Not included: {x} IQD not charged to {n} VIP apartments':'تێدا نییە: {x} دینار کە لە {n} شوقەی VIP وەرناگیرێت',
@@ -114,6 +115,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    'Charging card, new (first time)':'بطاقة شحن جديدة (أول مرة)','Charging card, refill (empty card returned)':'بطاقة شحن، تبديل (إرجاع البطاقة الفارغة)',
     'EV charging card':'بطاقة شحن السيارة','Charging card 25,000':'بطاقة شحن 25,000','Charging card 75,000':'بطاقة شحن 75,000',
     'Gas card + LPG (new resident)':'بطاقة غاز + LPG (ساكن جديد)',
     'Not charged (VIP). Shown in case it is collected one day.':'معفى (VIP). معروض في حال تحصيله يوماً ما.','Not charged (VIP). Would be {x} IQD for {n} months to {m}.':'معفى (VIP). كان سيكون {x} د.ع عن {n} أشهر حتى {m}.','Not included: {x} IQD not charged to {n} VIP apartments':'غير مشمول: {x} د.ع غير محصّلة من {n} شقق VIP',

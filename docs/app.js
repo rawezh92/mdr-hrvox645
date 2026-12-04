@@ -54,7 +54,8 @@ const PRICES = {
   sticker:   {ku:q => `${kd(q)} ستیکەری ئۆتۆمبێل`, cat:'Car sticker', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
   lpg:       {ku:q => `${kd(q)} مەتر LPG`, cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
   cardLpg:   {cat:'LPG gas & gas card', label:'Gas card + LPG (new resident)', unit:'m³', dec:true, base:'gasCard', per:'lpg', ku:q => `کارتی غاز + ${kd(q)} مەتر LPG`},
-  evSmall:   {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (25,000)` : 'کارتی شەحنی ئۆتۆمبێل (25,000)', cat:'EV charging card', label:'Charging card 25,000', unit:'cards', hist:[['2000-01-01', 25000]]},
+  evNew:     {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (نوێ)` : 'کارتی شەحنی ئۆتۆمبێل (نوێ)', cat:'EV charging card', label:'Charging card, new (first time)', unit:'cards', hist:[['2000-01-01', 40000]]},
+  evSmall:   {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (گۆڕینەوەی کارتی بەتاڵ)` : 'کارتی شەحنی ئۆتۆمبێل (گۆڕینەوەی کارتی بەتاڵ)', cat:'EV charging card', label:'Charging card, refill (empty card returned)', unit:'cards', hist:[['2000-01-01', 25000]]},
   evBig:     {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (75,000)` : 'کارتی شەحنی ئۆتۆمبێل (75,000)', cat:'EV charging card', label:'Charging card 75,000', unit:'cards', hist:[['2000-01-01', 75000]]},
   gasCard:   {ku:q => q > 1 ? `${kd(q)} کارتی غاز` : 'کارتی غاز', cat:'LPG gas & gas card', label:'Gas card (new)', unit:'cards', short:'gas card', hist:[['2000-01-01', 40000]]},   // one-time purchase; refills go through the Zenner app as LPG m³
   gasCardLost:{ku:() => 'کارتی غاز (لەبری کارتی ونبوو)', cat:'LPG gas & gas card', label:'Gas card (replacement for a lost card)', unit:'cards', short:'gas card (lost)', hist:[['2000-01-01', 20000]]},
@@ -68,7 +69,9 @@ const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh,
 const EV_RE = /card|kart|karty|karti|cardi|carti|charg|sha7n|shahn/i;
 function splitCat(t) {
   if (t.cat !== 'Car sticker & charging card') return t;
-  const cat = t.dir === 'Out' || (t.exp && !t.inc) ? 'Other (check)' : EV_RE.test(t.desc || '') ? 'EV charging card' : 'Car sticker';
+  const out = t.dir === 'Out' || (t.exp && !t.inc), d = t.desc || '';
+  // money out filed under stickers by mistake (Rawezh, 4 Dec 2026): sand for the gardens, staff car trips, a PC charger
+  const cat = out ? (/qum|xol|krma|liqa/i.test(d) ? 'Garden & landscaping' : /safar|trip/i.test(d) ? 'Fuel & transport' : /computer|pc/i.test(d) ? 'Office, equipment & supplies' : 'Other (check)') : EV_RE.test(t.desc || '') ? 'EV charging card' : 'Car sticker';
   return {...t, cat, oldCat:t.cat};
 }
 const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker','EV charging card','Installation & small jobs','Cleaning & laundry'];
