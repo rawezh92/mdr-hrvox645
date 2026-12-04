@@ -341,6 +341,10 @@ function build() {
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
+    // a first reading from 0 far above a normal month may be a reused meter (Rawezh, 4 Dec 2026). Flag only; the bill is not changed.
+    const NORMAL_KWH = {64:165, 98:178, 102:197, 160:288, 201:461};
+    for (const b of u.bills) if (b.prev === 0 && b.billable && NORMAL_KWH[u.size] && b.kwh > 2 * NORMAL_KWH[u.size] && u.building === 'C')
+      u.issues.push({kind:'Meter', text:t('{m}: first reading {k} kWh from 0, more than twice a normal month ({n} kWh). Possibly a used meter.', {m:mLabel(b.month), k:fmt(b.kwh), n:NORMAL_KWH[u.size]})});
     if (el.old && el.old.status === 'waived') u.issues.push({kind:'Old electricity debt', text:t('{x} IQD old debt (before June) not charged: {why}', {x:fmt(el.old.exp), why:t(el.old.why)})});
     for (const w of u.writeOffs) u.issues.push({kind:'Small remainder written off', text:t('{x} IQD not collected on receipt {r} ({c}, {d})', {x:fmt(w.writeOff), r:w.receipt || '—', c:t(w.cat), d:w.date || '?'})});
     u.kwh = bills.reduce((a, b) => a + (b.kwh || 0), 0);

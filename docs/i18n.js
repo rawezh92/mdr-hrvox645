@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    '{m}: first reading {k} kWh from 0, more than twice a normal month ({n} kWh). Possibly a used meter.':'{m}: یەکەم خوێندنەوە {k} کیلۆوات لە سفرەوە، زیاتر لە دوو هێندەی مانگێکی ئاسایی ({n} کیلۆوات). لەوانەیە میتەری بەکارهاتوو بێت.',
     '{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June':'{n} شوقە · پسوولەی نەدراوی مانگی ٦ تا ١١، لەگەڵ قەرزی کۆنی نەدراوی پێش مانگی ٦','not charged':'وەرناگیرێت',
     '{x} IQD old debt (before June) not charged: {why}':'{x} دینار قەرزی کۆن (پێش مانگی ٦) وەرناگیرێت: {why}','the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)':'نیشتەجێکە سوێندی خوارد کە ڕاستەوخۆ دوای ئیستلام نەهاتووەتە شوقەکە',
     '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شوقە · پسوولەی نەدراوی مانگی ٦ تا ١١، لەگەڵ قەرزی کۆنی پێش مانگی ٦ کە لە شیتە کۆنەکەدا وەک نەدراو دیاریکراوە',
@@ -121,6 +122,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    '{m}: first reading {k} kWh from 0, more than twice a normal month ({n} kWh). Possibly a used meter.':'{m}: أول قراءة {k} كيلوواط من الصفر، أكثر من ضعف الشهر العادي ({n} كيلوواط). ربما عداد مستعمل.',
     '{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June':'{n} شقة · فواتير غير مدفوعة حزيران–تشرين الثاني، مع الدين القديم غير المدفوع قبل حزيران','not charged':'غير محتسب',
     '{x} IQD old debt (before June) not charged: {why}':'{x} د.ع دين قديم (قبل حزيران) غير محتسب: {why}','the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)':'أقسم الساكن أنه لم يسكن مباشرة بعد الاستلام',
     '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شقة · فواتير غير مدفوعة حزيران–تشرين الثاني، مع الدين القديم قبل حزيران المؤشر كغير مدفوع',
