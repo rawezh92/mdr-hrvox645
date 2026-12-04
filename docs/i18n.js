@@ -7,6 +7,8 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    '{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June':'{n} شوقە · پسوولەی نەدراوی مانگی ٦ تا ١١، لەگەڵ قەرزی کۆنی نەدراوی پێش مانگی ٦','not charged':'وەرناگیرێت',
+    '{x} IQD old debt (before June) not charged: {why}':'{x} دینار قەرزی کۆن (پێش مانگی ٦) وەرناگیرێت: {why}','the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)':'نیشتەجێکە سوێندی خوارد کە ڕاستەوخۆ دوای ئیستلام نەهاتووەتە شوقەکە',
     '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شوقە · پسوولەی نەدراوی مانگی ٦ تا ١١، لەگەڵ قەرزی کۆنی پێش مانگی ٦ کە لە شیتە کۆنەکەدا وەک نەدراو دیاریکراوە',
     'Old electricity debt':'قەرزی کۆنی کارەبا','{x} IQD old debt (before June) is not marked paid or unpaid in the old sheet. Not counted until checked.':'{x} دینار قەرزی کۆن (پێش مانگی ٦) لە شیتە کۆنەکەدا نە وەک دراو نە نەدراو دیاری نەکراوە. تا پشکنین ناژمێردرێت.','not marked · to check':'دیاری نەکراوە · بپشکنرێت',
     'Old estimated debt from before June (Qarzi karaba, Building B) is included when the old sheet marks it unpaid; if it is not marked, it is listed for checking but not counted.':'قەرزی خەمڵێنراوی پێش مانگی ٦ (قەرزی کارەبا، باڵەخانەی B) دەژمێردرێت ئەگەر شیتە کۆنەکە وەک نەدراو دیاری کردبێت؛ ئەگەر دیاری نەکرابێت، بۆ پشکنین لیست دەکرێت بەڵام ناژمێردرێت.',
@@ -119,6 +121,8 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    '{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June':'{n} شقة · فواتير غير مدفوعة حزيران–تشرين الثاني، مع الدين القديم غير المدفوع قبل حزيران','not charged':'غير محتسب',
+    '{x} IQD old debt (before June) not charged: {why}':'{x} د.ع دين قديم (قبل حزيران) غير محتسب: {why}','the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)':'أقسم الساكن أنه لم يسكن مباشرة بعد الاستلام',
     '{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid':'{n} شقة · فواتير غير مدفوعة حزيران–تشرين الثاني، مع الدين القديم قبل حزيران المؤشر كغير مدفوع',
     'Old electricity debt':'دين كهرباء قديم','{x} IQD old debt (before June) is not marked paid or unpaid in the old sheet. Not counted until checked.':'{x} د.ع دين قديم (قبل حزيران) غير مؤشر في الجدول القديم. لا يُحسب حتى التحقق.','not marked · to check':'غير مؤشر · للتحقق',
     'Big charging card, new (first time)':'بطاقة شحن كبيرة جديدة (أول مرة)','Big charging card, refill (empty card returned)':'بطاقة شحن كبيرة، تبديل (إرجاع البطاقة الفارغة)',

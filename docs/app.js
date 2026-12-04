@@ -65,6 +65,7 @@ const PRICES = {
 };
 const itemTotal = (k, q, date) => { const x = PRICES[k]; return x.base ? priceOn(x.base, date) + Math.round(q * priceOn(x.per, date)) : Math.round(q * priceOn(k, date)); };
 const priceOn = (k, date) => { if (PRICES[k].base) return priceOn(PRICES[k].per, date); let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
+const OLD_WAIVED = {B905:'the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)'};
 const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
 /* the cash book had stickers and EV charging cards in one category; they are different things (Rawezh, 4 Dec 2026) */
 const EV_RE = /card|kart|karty|karti|cardi|carti|charg|sha7n|shahn/i;
@@ -312,9 +313,11 @@ function build() {
     }
     const sheetEl = new Set(c ? c.elecGreen : []);
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
-    // old estimated debt before June (Qarzi karaba). Not marked in the old sheet = not counted until checked (in the resident's favour)
+    // old estimated debt before June (Qarzi karaba). Rawezh, 4 Dec 2026: only green in the old sheet means paid; anything else is owed
+    // unless the cash book shows the payment (the cash book wins). OLD_WAIVED: debts the team decided not to charge.
     const od = (D.oldDebt || []).find(x => x.unit === u.id);
-    if (od) el.old = {status:od.status === 'paid' ? 'sheet' : od.status === 'unpaid' ? 'due' : 'check', exp:od.amount, kwh:null, by:[], est:true};
+    if (od) el.old = OLD_WAIVED[u.id] ? {status:'waived', exp:od.amount, kwh:null, by:[], est:true, why:OLD_WAIVED[u.id]}
+      : {status:od.status === 'paid' ? 'sheet' : 'due', exp:od.amount, kwh:null, by:[], est:true};
     for (const t of etx) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
     for (const t of etx) {
       if (t.months && t.months.length) continue;
@@ -338,7 +341,7 @@ function build() {
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
-    if (el.old && el.old.status === 'check') u.issues.push({kind:'Old electricity debt', text:t('{x} IQD old debt (before June) is not marked paid or unpaid in the old sheet. Not counted until checked.', {x:fmt(el.old.exp)})});
+    if (el.old && el.old.status === 'waived') u.issues.push({kind:'Old electricity debt', text:t('{x} IQD old debt (before June) not charged: {why}', {x:fmt(el.old.exp), why:t(el.old.why)})});
     for (const w of u.writeOffs) u.issues.push({kind:'Small remainder written off', text:t('{x} IQD not collected on receipt {r} ({c}, {d})', {x:fmt(w.writeOff), r:w.receipt || '—', c:t(w.cat), d:w.date || '?'})});
     u.kwh = bills.reduce((a, b) => a + (b.kwh || 0), 0);
     u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal);
@@ -737,7 +740,7 @@ function dashboard(v) {
     <div class="card kpi"><div class="label">Net</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>IQD</small></div><div class="sub">${inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent'}</div></div>
     <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:paidMonths, b:dueMonths, m:mLabel(M.dueThrough)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
     <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}${(w => w.length ? '<br>' + t('Not included: {x} IQD not charged to {n} VIP apartments', {x:fmt(w.reduce((a, u) => a + u.svcWaived, 0)), n:w.length}) : '')(M.unitList.filter(u => u.svcWaived > 0))}</div></a>
-    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · unpaid meter bills June–November, plus old debt from before June where the old sheet marks it unpaid', {n:elecOwers})}</div></a>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June', {n:elecOwers})}</div></a>
     <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}</div></div>
   </div>`));
 
@@ -876,8 +879,8 @@ function unitView(v, id) {
   </div>`);
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
-      const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' ? 'na' : 'paid';
-      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check'}[x.status]);
+      const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' ? 'na' : 'paid';
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged'}[x.status]);
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
@@ -989,13 +992,13 @@ function entry(v, preUnit) {
     const u = M.units.get(f('fUnit').value.trim().toUpperCase());
     const cat = f('fCat').value, keep = new Set(selMonths());
     const isEl = cat === 'Electricity';
-    const paid = m => { if (!u) return false; if (cat === 'Service fee') return u.svc[m] && u.svc[m].status !== 'due'; if (isEl && u.el[m]) return !['due', 'check'].includes(u.el[m].status); return u.tx.some(t => t.cat === cat && (t.months || []).includes(m)); };
+    const paid = m => { if (!u) return false; if (cat === 'Service fee') return u.svc[m] && u.svc[m].status !== 'due'; if (isEl && u.el[m]) return u.el[m].status !== 'due'; return u.tx.some(t => t.cat === cat && (t.months || []).includes(m)); };
     const list = isEl ? ['old', ...(u ? Object.keys(u.el).filter(k => k !== 'old').sort() : [])] : dm;
     const amtOf = m => isEl && u && u.el[m] ? `<small class="chip-amt">${fmt(u.el[m].exp)}</small>` : '';
     f('fMonths').innerHTML = list.map(m => `<label class="${paid(m) ? 'paid' : ''} ${m === 'old' ? 'old' : ''}" title="${paid(m) ? 'already paid' : ''}"><input type="checkbox" value="${m}" ${keep.has(m) ? 'checked' : ''}>${mLabel(m)}${amtOf(m)}</label>`).join('')
       + (isEl && u && u.elecUnpaidMonths.length ? `<button type="button" class="btn sm" id="allUnpaid">${t('Tick all unpaid bills')}</button>` : '')
       + (isEl && !u ? `<small class="faint">${t('Enter the apartment to see its meter bills.')}</small>` : '');
-    const au = f('allUnpaid'); if (au) au.onclick = () => { $$('#fMonths input', v).forEach(i => { if (u.elecUnpaidMonths.includes(i.value) || (i.value === 'old' && u.el.old && u.el.old.status === 'check')) i.checked = true; }); update(); };
+    const au = f('allUnpaid'); if (au) au.onclick = () => { $$('#fMonths input', v).forEach(i => { if (u.elecUnpaidMonths.includes(i.value) ) i.checked = true; }); update(); };
   }
   function update() {
     const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
@@ -1167,7 +1170,7 @@ function settings(v) {
     <li>VIP rooms (B201, B207, and apartments marked VIP in the sales list) have no service fee.</li>
     <li>A month counts as paid when a payment names it. Payments that do not name a month fill the earliest unpaid months; these show as "assumed".</li>
     <li>Payments below the table are accepted (discount or part month) and the month counts as paid. Every difference still appears under Issues.</li>
-    <li>Electricity owed = unpaid meter bills. Bills with meter problems are left out. Old estimated debt from before June (Qarzi karaba, Building B) is included when the old sheet marks it unpaid; if it is not marked, it is listed for checking but not counted.</li>
+    <li>Electricity owed = unpaid meter bills. Bills with meter problems are left out. Old estimated debt from before June (Qarzi karaba, Building B) is owed unless the old sheet marks it green (paid) or the cash book shows the payment. Debts the team decided not to charge are shown but not counted.</li>
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
   <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
