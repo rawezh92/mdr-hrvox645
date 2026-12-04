@@ -52,7 +52,7 @@ const store = {
    Dates marked "?" are not confirmed yet. */
 const PRICES = {
   sticker:   {cat:'Car sticker & charging card', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
-  lpg:       {cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-12-01', 7000]]},  // ? 4,000 before July; ? 7,000 from Dec
+  lpg:       {cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
   hdInstall: {cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
   hdOnly:    {cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
 };
