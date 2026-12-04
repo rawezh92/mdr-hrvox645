@@ -14,3 +14,5 @@ create policy "site can read"   on public.entries for select to anon using (true
 create policy "site can add"    on public.entries for insert to anon with check (true);
 create policy "site can archive" on public.entries for update to anon using (true) with check (true);
 -- No delete policy: nothing can be erased from the website.
+-- Newer Supabase projects do not give the website's role access to new tables automatically:
+grant select, insert, update on public.entries to anon;
