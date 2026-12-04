@@ -231,6 +231,10 @@ function build() {
     u.billable = !!(startM && u.fee && !u.vip && u.sold !== 'Admin floor' && (u.lived || S.includeEmpty));
     const due = u.billable && startM <= dueThrough ? mRange(startM, dueThrough) : [];
     const exp = m => Math.round(u.fee * (1 - (cfg.discounts[m] || 0)));
+    // VIP / no-charge apartments: what the fee would be, shown but never counted as debt (Rawezh, 4 Dec 2026)
+    const wStart = startM || start0;
+    u.svcWaivedMonths = u.vip && u.fee && u.sold !== 'Admin floor' && wStart && wStart <= dueThrough ? mRange(wStart, dueThrough) : [];
+    u.svcWaived = u.svcWaivedMonths.reduce((a, m) => a + exp(m), 0);
     const st = {}; // month -> {status, by:[tx ids], exp}
     for (const m of due) st[m] = {status:'due', exp:exp(m), by:[]};
     const svc = u.tx.filter(t => t.cat === 'Service fee' && t.inc > 0).sort((a,b) => (a.date||'').localeCompare(b.date||''));
@@ -699,7 +703,7 @@ function dashboard(v) {
     <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Net</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>IQD</small></div><div class="sub">${inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent'}</div></div>
     <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:paidMonths, b:dueMonths, m:mLabel(M.dueThrough)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
-    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}</div></a>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}${(w => w.length ? '<br>' + t('Not included: {x} IQD not charged to {n} VIP apartments', {x:fmt(w.reduce((a, u) => a + u.svcWaived, 0)), n:w.length}) : '')(M.unitList.filter(u => u.svcWaived > 0))}</div></a>
     <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · unpaid meter bills June–November. Old debt from before June not included', {n:elecOwers})}</div></a>
     <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}</div></div>
   </div>`));
@@ -786,7 +790,7 @@ function unitsView(v) {
     $('#tw', v).innerHTML = `<table><thead><tr>${cols.map(([k, l, c]) => `<th data-sort="${k}" class="${c || ''}" aria-sort="${st.sort === k ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${st.sort === k ? `<span class="arr">${st.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${list.map(u => `<tr class="click" data-u="${u.id}"><td><a href="#/unit/${u.id}"><b>${u.id}</b></a></td><td class="n">${u.floor ?? ''}</td><td class="n">${u.size ?? ''}</td>
         <td class="rtl">${esc(u.resident || '')}${u.ownerTenant ? ` <span class="faint small">${t(u.ownerTenant)}</span>` : ''}</td><td>${status(u)}</td>
-        <td class="n" style="${u.svcOwed > 0 ? 'color:var(--bad-text);font-weight:600' : ''}">${u.billable ? (u.svcOwed ? fmt(u.svcOwed) : '<span class="pill good">Paid</span>') : '<span class="faint">—</span>'}</td>
+        <td class="n" style="${u.svcOwed > 0 ? 'color:var(--bad-text);font-weight:600' : ''}">${u.billable ? (u.svcOwed ? fmt(u.svcOwed) : '<span class="pill good">Paid</span>') : u.svcWaived ? `<span class="faint" title="${esc(t('Not charged (VIP). Shown in case it is collected one day.'))}">(${fmt(u.svcWaived)})</span>` : '<span class="faint">—</span>'}</td>
         <td class="n" style="${u.elecBal > 0 ? 'color:var(--bad-text);font-weight:600' : u.elecBal < 0 ? 'color:var(--good-text)' : ''}">${u.bills.length || u.elecPaid ? (u.elecBal > 0 ? fmt(u.elecBal) : '<span class="pill good">Paid</span>') : '<span class="faint">—</span>'}</td>
         <td class="n">${u.paidTotal ? fmt(u.paidTotal) : ''}</td><td>${u.last || ''}</td><td class="n">${u.issues.length ? `<span class="pill warn">${u.issues.length}</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="10" class="empty">No apartments match.</td></tr>`}</tbody>
       <tfoot><tr><td colspan="5">${t('{n} apartments', {n:list.length})}</td><td class="n">${fmt(tot('svcOwed'))}</td><td class="n">${fmt(tot('elecBal'))}</td><td class="n">${fmt(tot('paidTotal'))}</td><td colspan="2"></td></tr></tfoot></table>`;
@@ -819,7 +823,7 @@ function unitView(v, id) {
     sb.disabled = false; sb.textContent = t('Share link');
   };
   v.append(h(`<div class="grid kpis">
-    <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : ''}">${u.billable ? fmt(u.svcOwed) : '—'}<small>${u.billable ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? t('{a} unpaid of {b} months to {m}', {a:u.svcUnpaidMonths.length, b:u.svcDue.length, m:mLabel(M.dueThrough)}) : u.vip ? t('VIP: no fee') : !u.lived ? t('Not counted: no sign anyone lives here') : t('No fee start date')}</div></div>
+    <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : u.svcWaived ? 'color:var(--text-3)' : ''}">${u.billable ? fmt(u.svcOwed) : u.svcWaived ? '(' + fmt(u.svcWaived) + ')' : '—'}<small>${u.billable || u.svcWaived ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? t('{a} unpaid of {b} months to {m}', {a:u.svcUnpaidMonths.length, b:u.svcDue.length, m:mLabel(M.dueThrough)}) : u.vip ? (u.svcWaived ? t('Not charged (VIP). Would be {x} IQD for {n} months to {m}.', {x:fmt(u.svcWaived), n:u.svcWaivedMonths.length, m:mLabel(M.dueThrough)}) : t('VIP: no fee')) : !u.lived ? t('Not counted: no sign anyone lives here') : t('No fee start date')}</div></div>
     <div class="card kpi"><div class="label">Electricity owed</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${fmt(u.elecBal)}<small>IQD</small></div><div class="sub">${t('{a} unpaid of {b} meter bills · {c} paid in cash book', {a:u.elecUnpaidMonths.length, b:Object.keys(u.el).length, c:fmt(u.elecPaid)})}</div></div>
     <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${t('{n} payments, last {d}', {n:u.tx.filter(x => x.inc).length, d:u.last || t('never')})}</div></div>
     <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}</div></div>
