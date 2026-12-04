@@ -13,8 +13,9 @@ let LANG = ['en','ckb','ar'].includes(store0('st_lang')) ? store0('st_lang') : '
 const DICT = () => (window.I18N && window.I18N[LANG]) || {};
 const t = (k, v) => { let s = (LANG !== 'en' && DICT()[k]) || k; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
 const MNAMES = () => (window.I18N && window.I18N.months[LANG]) || window.I18N.months.en;
-const mLabel = k => k ? MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4) : '—';
-const mShort = k => LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
+const kd = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);   // Kurdish digits, used for month numbers
+const mLabel = k => !k ? '—' : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+const mShort = k => LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
 const RTL = () => LANG !== 'en';
 /* translate fixed text already in the DOM (headings, labels, buttons, table heads, categories) */
 const ATTRS = ['placeholder','title','aria-label'];
@@ -343,18 +344,81 @@ const bar = (label, data, color, extra = {}) => ({label, data, backgroundColor:c
 const b64url = u => u8b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = s => b64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
 async function makeShare(u) {
-  if (!SYNC) throw new Error('no online store');
   const disc = D.config.discounts;
   const st = {v:1, unit:u.id, resident:u.resident, asof:todayISO(), through:M.dueThrough, fee:u.fee, size:u.size, special:u.special, vip:u.vip, by:ME && ME.name,
     svc:u.svcDue.map(m => [m, u.svc[m].exp, u.svc[m].status === 'due' ? 0 : 1, disc[m] || 0]),
     el:Object.keys(u.el).sort().map(m => [m, u.el[m].exp, u.el[m].kwh, u.el[m].status === 'due' ? 0 : 1]),
     svcOwed:u.svcOwed, elOwed:u.elecBal};
+  return putShare(st);
+}
+function dashSnap() {   // whole-period dashboard summary for a share link: amounts and apartment numbers only, no names or phones
+  const months = M.months.filter(m => m >= '2026-07');
+  const incOf = o => o.inc - (o.incCat['Monthly carry-over'] || 0) - (o.incCat['Head office transfer'] || 0);
+  const billable = M.unitList.filter(u => u.billable);
+  const dm = mRange('2026-08', M.dueThrough);
+  const owedBy = b => dm.map(m => M.unitList.filter(u => u.building === b && u.svc[m] && u.svc[m].status === 'due').reduce((a, u) => a + u.svc[m].exp, 0));
+  const catAgg = key => { const o = {}; for (const m of months) for (const [k, val] of Object.entries(M.byMonth[m]?.[key] || {})) if (!/carry-over|Head office/.test(k)) o[k] = (o[k] || 0) + val; return Object.entries(o).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+  const km = [...new Set(D.meter.map(b => b.month))].sort();
+  const kwh = b => km.map(m => D.meter.filter(x => x.month === m && x.billable && x.unit[0] === b).reduce((a, x) => a + (x.kwh || 0), 0) || null);
+  return {v:1, kind:'dash', asof:todayISO(), through:M.dueThrough, by:ME && ME.name, built:D.config.built,
+    months, inc:months.map(m => incOf(M.byMonth[m])), exp:months.map(m => M.byMonth[m].exp), lpg:months.map(m => M.byMonth[m].incCat['LPG gas & gas card'] || 0),
+    dueMonths:billable.reduce((a, u) => a + u.svcDue.length, 0), paidMonths:billable.reduce((a, u) => a + u.svcDue.filter(m => u.svc[m].status !== 'due').length, 0),
+    svcOwed:billable.reduce((a, u) => a + u.svcOwed, 0), svcOwers:billable.filter(u => u.svcOwed > 0).length,
+    elOwed:M.unitList.reduce((a, u) => a + Math.max(0, u.elecBal), 0), elOwers:M.unitList.filter(u => u.elecBal > 0).length,
+    lived:M.unitList.filter(u => u.lived).length, sold:M.unitList.filter(u => u.sold === 'Yes' || /VIP/.test(u.sold || '')).length, units:M.unitList.length,
+    dm, owedB:owedBy('B'), owedC:owedBy('C'), incCat:catAgg('incCat'), expCat:catAgg('expCat'), km, kwhB:kwh('B'), kwhC:kwh('C'),
+    top:M.unitList.filter(u => u.owed > 0).sort((a, b) => b.owed - a.owed).slice(0, 10).map(u => [u.id, u.svcOwed, Math.max(0, u.elecBal)])};
+}
+async function putShare(st) {
+  if (!SYNC) throw new Error('no online store');
   const key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(st)));
   const [row] = await api('POST', 'shares', {iv:u8b64(iv), payload:u8b64(new Uint8Array(ct))});
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
   return location.origin + location.pathname + '#s=' + row.id + '.' + b64url(raw);
+}
+function shareCard(box, title, note, link) {
+  box.innerHTML = `<div class="card" style="margin-bottom:14px"><h2>${esc(title)}</h2><p class="note">${note}</p><div class="toolbar"><input readonly value="${esc(link)}" style="flex:1;min-width:0;direction:ltr"><button class="btn primary sm" type="button">${t('Copy')}</button><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">${t('Open')}</a></div></div>`;
+  const inp = $('input', box);
+  $('button', box).onclick = async () => { try { await navigator.clipboard.writeText(link); toast(t('Copied')); } catch { inp.select(); } };
+}
+function drawDash(box, st) {
+  killCharts();
+  const inc = st.inc.reduce((a, b) => a + b, 0), exp = st.exp.reduce((a, b) => a + b, 0), rate = st.dueMonths ? st.paidMonths / st.dueMonths : NaN;
+  const span = mShort(st.months[0]) + '–' + mShort(st.months[st.months.length - 1]);
+  box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div></div>
+    <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
+    <h1>${t('Dashboard summary')}</h1><p class="muted">${t('As of {d}', {d:st.asof})} · ${t('Fees owed up to {m}', {m:mLabel(st.through)})}${st.by ? ' · ' + t('Shared by {n}', {n:esc(st.by)}) : ''}</p>
+    <div class="grid kpis" style="margin:14px 0">
+      <div class="card kpi"><div class="label">${t('Income')}</div><div class="value">${fmtK(inc)}<small>${t('IQD')}</small></div><div class="sub">${fmt(inc)} · ${span}</div></div>
+      <div class="card kpi"><div class="label">${t('Expenses')}</div><div class="value">${fmtK(exp)}<small>${t('IQD')}</small></div><div class="sub">${fmt(exp)} · ${span}</div></div>
+      <div class="card kpi"><div class="label">${t('Net')}</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>${t('IQD')}</small></div><div class="sub">${t(inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent')}</div></div>
+      <div class="card kpi"><div class="label">${t('Service fee collection')}</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:st.paidMonths, b:st.dueMonths, m:mLabel(st.through)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
+      <div class="card kpi"><div class="label">${t('Service fees owed')}</div><div class="value" style="color:var(--bad-text)">${fmtK(st.svcOwed)}<small>${t('IQD')}</small></div><div class="sub">${t('{n} apartments', {n:st.svcOwers})}</div></div>
+      <div class="card kpi"><div class="label">${t('Electricity owed')}</div><div class="value" style="color:var(--bad-text)">${fmtK(st.elOwed)}<small>${t('IQD')}</small></div><div class="sub">${t('{n} apartments', {n:st.elOwers})}</div></div>
+      <div class="card kpi"><div class="label">${t('Apartments lived in')}</div><div class="value">${st.lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:st.sold, b:st.units})}</div></div>
+    </div>
+    <div class="grid cols-2">
+      <div class="card"><h2>${t('Income and expenses by month')}</h2><div class="chart-box"><canvas id="d1"></canvas></div></div>
+      <div class="card"><h2>${t('Service fees owed by month')}</h2><div class="chart-box"><canvas id="d2"></canvas></div></div>
+      <div class="card"><h2>${t('Income by category')}</h2><div class="chart-box tall"><canvas id="d3"></canvas></div></div>
+      <div class="card"><h2>${t('Expenses by category')}</h2><div class="chart-box tall"><canvas id="d4"></canvas></div></div>
+      <div class="card"><h2>${t('LPG gas sales')}</h2><div class="chart-box" style="height:220px"><canvas id="d5"></canvas></div></div>
+      <div class="card"><h2>${t('Electricity used (kWh billed)')}</h2><div class="chart-box" style="height:220px"><canvas id="d6"></canvas></div></div>
+    </div>
+    <div class="card flush" style="margin-top:14px"><h2>${t('Largest balances')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Apartment')}</th><th class="n">${t('Service')}</th><th class="n">${t('Electricity')}</th></tr></thead><tbody>
+      ${st.top.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${x[1] ? fmt(x[1]) : '—'}</td><td class="n">${x[2] ? fmt(x[2]) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
+    <p class="note" style="margin-top:14px">${t('A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.')}</p>`;
+  applyLang();
+  const c1 = css('--s1'), c2 = css('--s2'), c3 = css('--s3');
+  mkChart($('#d1', box), 'bar', {labels:st.months.map(mShort), datasets:[bar(t('Income'), st.inc, c1), bar(t('Expenses'), st.exp, c2)]}, {legend:true});
+  mkChart($('#d2', box), 'bar', {labels:st.dm.map(mShort), datasets:[bar(t('Building B'), st.owedB, c1, {stacked:true}), bar(t('Building C'), st.owedC, c3, {stacked:true})]}, {legend:true, stacked:true});
+  mkChart($('#d3', box), 'bar', {labels:st.incCat.map(x => t(x[0])), datasets:[bar('', st.incCat.map(x => x[1]), c1, {thick:22})]}, {horizontal:true});
+  mkChart($('#d4', box), 'bar', {labels:st.expCat.map(x => t(x[0])), datasets:[bar('', st.expCat.map(x => x[1]), c2, {thick:22})]}, {horizontal:true});
+  mkChart($('#d5', box), 'bar', {labels:st.months.map(mShort), datasets:[bar('LPG', st.lpg, c1)]}, {});
+  const ln = (label, data, c) => ({label, data, borderColor:c, backgroundColor:c, borderWidth:2, pointRadius:4, pointBorderColor:css('--surface'), pointBorderWidth:2, tension:.25});
+  mkChart($('#d6', box), 'line', {labels:st.km.map(mShort), datasets:[ln(t('Building B'), st.kwhB, c1), ln(t('Building C'), st.kwhC, c3)]}, {legend:true, unit:'kWh'});
 }
 async function statementView(code) {
   $('#lock').hidden = true; $('#app').hidden = true;
@@ -366,7 +430,9 @@ async function statementView(code) {
     const key = await crypto.subtle.importKey('raw', unb64url(k), 'AES-GCM', false, ['decrypt']);
     st = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(rows[0].iv)}, key, b64(rows[0].payload))));
   } catch (err) { console.error(err); box.innerHTML = `<div class="card empty">${t('This link is not valid.')}</div>`; return; }
+  if (st.kind === 'dash') box.classList.add('wide');
   const draw = () => {
+    if (st.kind === 'dash') return drawDash(box, st);
     const total = st.svcOwed + st.elOwed;
     const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
     const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
@@ -448,6 +514,16 @@ function dashboard(v) {
   v.append(h(`<div class="head"><div><h1>Dashboard</h1><p>Cash book July–November 2026, meter bills, and fee rules. Income excludes the carry-over and head-office transfers.</p></div><div class="toolbar" id="tb"></div></div>`));
   const tb = $('#tb', v);
   tb.append(seg([['all',t('All months')], ...months.map(m => [m, mShort(m)])], S.period, p => { S.period = p; render(); }), dueSelect());
+  v.append(h('<div id="dashShare"></div>'));
+  if (ME && ME.role === 'admin') {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = t('Share dashboard'); tb.append(b);
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = t('Making link…');
+      try { shareCard($('#dashShare', v), t('Dashboard link'), t('Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.'), await putShare(dashSnap())); }
+      catch (err) { console.error(err); toast(t('Could not make the link. Check the connection.')); }
+      b.disabled = false; b.textContent = t('Share dashboard');
+    };
+  }
   v.append(h(`<div class="grid kpis">
     <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>

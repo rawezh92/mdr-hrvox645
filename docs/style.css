@@ -224,3 +224,4 @@ body:not([data-role=admin]) #clrBtn{display:none}
 .statement th,.statement td{padding:8px 10px}
 .statement td.n{white-space:normal}
 .statement td.n .small{display:block;line-height:1.3}
+.statement.wide{max-width:1180px}
