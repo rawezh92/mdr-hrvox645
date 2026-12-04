@@ -71,9 +71,13 @@ const EV_RE = /card|kart|karty|karti|cardi|carti|charg|sha7n|shahn/i;
 /* corrections Rawezh gave for single cash-book lines (shown as a note; the spreadsheet is not changed) */
 const LINE_NOTES = {
   936: 'Gas card + 5 m³ LPG (40,000 + 35,000). The card was not written. Rawezh 95% sure, 4 Dec 2026; still to check.',
+  298: 'AC split for C801, fixed free by the company (Rawezh, 4 Dec 2026). Moved from wages.',
+  362: 'Probably AC materials (e.g. refrigerant gas) bought by Musaab with receipts, not wages (Rawezh, 4 Dec 2026).',
 };
+const LINE_CATS = {298:'Installation & small jobs', 362:'Installation & small jobs'};
 function splitCat(t) {
   if (LINE_NOTES[t.id] && !t.local) t = {...t, note:[t.note, LINE_NOTES[t.id]].filter(Boolean).join(' · ')};
+  if (LINE_CATS[t.id] && !t.local) t = {...t, cat:LINE_CATS[t.id], oldCat:t.cat};
   if (t.cat !== 'Car sticker & charging card') return t;
   const out = t.dir === 'Out' || (t.exp && !t.inc), d = t.desc || '';
   // money out filed under stickers by mistake (Rawezh, 4 Dec 2026): sand for the gardens, staff car trips, a PC charger
