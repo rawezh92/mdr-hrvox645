@@ -642,7 +642,7 @@ function activityList() {
       html:`${ua(e.unit)} ${esc(t(e.cat))} · <b>${fmt(amt)}</b> IQD${e.receipt ? ' · ' + esc(e.receipt) : ''}${e.writeOff ? ' · ' + t('{x} written off', {x:fmt(e.writeOff)}) : ''}${e.desc && e.desc !== e.cat ? ' · ' + descCell(e.desc) : ''}`});
   }
   for (const x of D.transactions.filter(x => x.sheet === 'chat'))
-    ev.push({at:x.date + 'T12:00', by:t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
+    ev.push({at:x.date + 'T12:00', by:x.by ? x.by + ' (' + t('list sent in chat') + ')' : t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
   for (const [u, amt] of Object.entries(D.config.oldDebtOverride || {})) {
     const d = (D.transactions.find(x => x.sheet === 'chat' && x.unit === u) || {}).date;
     const od = (D.oldDebt || []).find(x => x.unit === u);

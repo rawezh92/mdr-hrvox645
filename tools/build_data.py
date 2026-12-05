@@ -174,10 +174,22 @@ MANUAL = [
     # (11,153 + 5,443 = 16,596) -> 96 written off (1,000 rule). Approved by Rawezh in chat.
     dict(unit='B1001', date='2026-12-05', cat='Service fee', inc=201000, months=['2026-10', '2026-11'], writeOff=250, desc='Service fee Oct + Nov (earlier months forgiven)'),
     dict(unit='B1001', date='2026-12-05', cat='Electricity', inc=16500, months=['2026-10', '2026-11'], writeOff=96, desc='Electricity Oct + Nov'),
+    # Entrance smart cards sold by Qandil (handwritten list sent by Rawezh, 5 Dec 2026), 3,000 each. Names on the list that differ
+    # from the site's resident are flagged, not changed (may be a family member or tenant).
+    dict(unit='B401', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='د. مهدی', by='Qandil', desc='2 entrance smart cards (د. مهدی)'),
+    dict(unit='B1107', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='سیڤان', by='Qandil', desc='2 entrance smart cards (سیڤان)', flags="name on Qandil's list is سیڤان, the site has حسين دارا مصطفى: check who bought them"),
+    dict(unit='B906', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='ئیسراء', by='Qandil', desc='1 entrance smart card (ئیسراء)', flags="name on Qandil's list is ئیسراء, the site has سلمی سباح احمد: check who bought them"),
+    dict(unit='B1109', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هیام', by='Qandil', desc='2 entrance smart cards (هیام)', flags="name on Qandil's list is هیام, the site has عبدلباسط عبدلسمد شمسلدین: check who bought them"),
+    dict(unit='B204', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لەندی (?)', by='Qandil', desc='2 entrance smart cards (لەندی (?))', flags="name on Qandil's list is لەندی (?), the site has شوان احمد مسطفی: check who bought them"),
+    dict(unit='B1207', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک میران', by='Qandil', desc='2 entrance smart cards (کاک میران)'),
+    dict(unit='B2102', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک فاتح', by='Qandil', desc='2 entrance smart cards (کاک فاتح)'),
+    dict(unit='B1603', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='پەخشان', by='Qandil', desc='2 entrance smart cards (پەخشان)'),
+    dict(unit='B1704', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='یادگار', by='Qandil', desc='2 entrance smart cards (یادگار)'),
+    dict(unit='B1007', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='محمد', by='Qandil', desc='2 entrance smart cards (محمد)'),
 ]
 for i, m in enumerate(MANUAL):
     tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
-        dir='In', exp=0, allMonths=False, flags='recorded from chat, not yet in the cash book', **m))
+        dir='In', exp=0, allMonths=False, **{'flags': 'recorded from chat, not yet in the cash book', **m}))
 config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
 config['svcWaive'] = {'B1001': dict(date='2026-12-05', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}

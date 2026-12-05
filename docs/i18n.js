@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "list sent in chat":"لیست لە چات نێردرا",
     "Install on this PC":"دامەزراندن لەسەر ئەم کۆمپیوتەرە",
     "Forgiven by the team":"لێخۆشبوونی تیم",
     "Service fees, electricity and old debt before {m} are not charged.":"کرێی خزمەتگوزاری، کارەبا و قەرزی کۆن پێش {m} وەرناگیرێت.",
@@ -308,6 +309,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "list sent in chat":"قائمة أُرسلت في المحادثة",
     "Install on this PC":"تثبيت على هذا الحاسوب",
     "Forgiven by the team":"إعفاء من الفريق",
     "Service fees, electricity and old debt before {m} are not charged.":"رسوم الخدمة والكهرباء والدين القديم قبل {m} غير مستحقة.",
