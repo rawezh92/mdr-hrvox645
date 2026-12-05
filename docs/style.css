@@ -367,3 +367,9 @@ body[data-role=viewer] a[data-r=count]{display:none!important}
 .act-by{color:var(--text-2);font-size:12px;white-space:nowrap}
 .act-b a{color:inherit}
 @media (max-width:560px){.act li{grid-template-columns:22px 1fr}.act-t{display:none}.act-by{grid-column:2}}
+
+/* Qaiwan Mirador logo, smaller, next to Service Time (Rawezh, 5 Dec 2026) */
+.qm-logo{width:34px;height:44px;background:url(qaiwan-mirador.svg) center/contain no-repeat;flex:none;margin-inline-start:12px;padding-inline-start:12px;border-inline-start:1px solid var(--line);background-origin:content-box;box-sizing:content-box}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .qm-logo{background-image:url(qaiwan-mirador-white.svg)}}
+:root[data-theme=dark] .qm-logo{background-image:url(qaiwan-mirador-white.svg)}
+@media print{.qm-logo{background-image:url(qaiwan-mirador.svg)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}

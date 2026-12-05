@@ -496,7 +496,7 @@ function drawMonth(box, st) {
   const rows = (list, sign) => list.map(([k, v]) => `<tr><td>${esc(t(k))}</td><td class="n">${sign}${fmt(v)}</td></tr>`).join('') || `<tr><td class="faint">${t('None')}</td><td></td></tr>`;
   const r = (a, b) => b ? pct(a / b) : '—';
   box.innerHTML = `<article class="mrep">
-    <header class="mrep-h"><span class="logo" aria-hidden="true"></span><div><h1>${t('Monthly report')} · ${esc(mLabel(st.month))}</h1><p class="muted small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Prepared {d}', {d:st.asof})}${st.by ? ' · ' + esc(st.by) : ''}</p></div></header>
+    <header class="mrep-h"><span class="logo" aria-hidden="true"></span><span class="qm-logo" aria-hidden="true"></span><div><h1>${t('Monthly report')} · ${esc(mLabel(st.month))}</h1><p class="muted small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Prepared {d}', {d:st.asof})}${st.by ? ' · ' + esc(st.by) : ''}</p></div></header>
     <section class="mrep-kpi">
       <div><span>${t('Income')}</span><b>${fmt(inc)}</b></div><div><span>${t('Expenses')}</span><b>${fmt(exp)}</b></div>
       <div class="${net < 0 ? 'neg' : 'pos'}"><span>${t('Net')}</span><b>${net < 0 ? '−' : '+'}${fmt(Math.abs(net))}</b></div>
@@ -942,7 +942,7 @@ function drawDash(box, st) {
   killCharts();
   const inc = st.inc.reduce((a, b) => a + b, 0), exp = st.exp.reduce((a, b) => a + b, 0), rate = st.dueMonths ? st.paidMonths / st.dueMonths : NaN;
   const span = mShort(st.months[0]) + '–' + mShort(st.months[st.months.length - 1]);
-  box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div></div>
+  box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
     <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
     <h1>${t('Dashboard summary')}</h1><p class="muted">${t('As of {d}', {d:st.asof})} · ${t('Fees owed up to {m}', {m:mLabel(st.through)})}${st.by ? ' · ' + t('Shared by {n}', {n:esc(st.by)}) : ''}</p>
     <div class="grid kpis" style="margin:14px 0">
@@ -993,7 +993,7 @@ async function statementView(code) {
     const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
     const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
     const cell = (x, sub) => !x ? '<td class="faint">—</td>' : `<td class="n"><b style="color:${x[x.length === 4 && sub === 'svc' ? 2 : 3] ? 'var(--good-text)' : 'var(--bad-text)'}">${fmt(x[1])}</b><br><span class="small faint">${(sub === 'svc' ? x[2] : x[3]) ? t('paid') : t('owed')}${sub === 'svc' && x[3] ? ' · ' + t('discount {p}', {p:'<bdi>' + pct(x[3]) + '</bdi>'}) : ''}${sub === 'el' && x[2] ? ' · ' + fmt(x[2]) + ' ' + t('kWh') : ''}</span></td>`;
-    box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div></div>
+    box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
       <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
       <h1>${t('Statement for {u}', {u:st.unit})}</h1><p class="muted rtl">${esc(st.resident || '')} · ${t('As of {d}', {d:st.asof})}</p>
       ${st.special ? `<div class="msg ${st.special.type === 'free' ? 'info' : 'warn'}"><b>${t(st.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(st.special.reason))}</div>` : ''}
@@ -1047,7 +1047,7 @@ function invoiceHTML(e) {
   const one = copy => `<section class="inv">
     <header><img class="logo img" src="${new URL('logo-service-time.svg', location.href).href}" alt="Service Time">
       <div class="ttl"><h1><span class="ic">${isIn ? '↓' : '↑'}</span> ${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
-      <div class="logo">لۆگۆی<br>قەیوان میرادۆر</div></header>
+      <img class="logo img qm" src="${new URL('qaiwan-mirador.svg', location.href).href}" alt="Qaiwan Mirador"></header>
     <div class="meta"><div>ژمارەی پسوولە: <b dir="ltr">${esc(kd(no))}</b></div><div>بەروار: <b dir="ltr">${esc(kd(String(e.date || '').split('-').reverse().join('/')))}</b></div></div>
     <div class="grid">
       ${row(isIn ? 'وەرگیرا لە بەڕێز' : 'درا بە بەڕێز', esc(party) || '<i class="line"></i>')}
@@ -1072,7 +1072,7 @@ html,body{margin:0;line-height:1.45;background:#fff;color:#111;font-family:'Noto
 .inv{height:148.5mm;padding:9mm 12mm 8mm;display:flex;flex-direction:column;gap:2.6mm;border-bottom:1px dashed #bbb;font-size:11.5pt;overflow:hidden}
 .inv:last-child{border-bottom:0}
 header{display:flex;align-items:center;justify-content:space-between;gap:6mm;border-bottom:2.5px solid ${C};padding-bottom:1.5mm}
-.logo.img{border:0;border-radius:0;object-fit:contain;height:21mm}
+.logo.img{border:0;border-radius:0;object-fit:contain;height:21mm}.logo.img.qm{height:19mm;width:auto}
 .logo{width:30mm;height:18mm;border:1px dashed #9aa5b1;border-radius:2mm;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7pt;color:#7b8794;line-height:1.3}
 .ttl{text-align:center;flex:1}
 h1{margin:0;font-size:16pt;color:${C};line-height:1.25}
