@@ -627,6 +627,47 @@ function flagView(v, kind) {
     </tbody></table></div></div>`));
 }
 
+/* ---------------- activity: everything done on the website, day by day (shift handover, tracing mistakes) ---------------- */
+function activityList() {
+  const ev = [], ua = u => u ? `<a href="#/unit/${esc(u)}"><b>${esc(u)}</b></a>` : '';
+  for (const e of entries()) {
+    const isIn = (+e.inc || 0) > 0, amt = isIn ? e.inc : e.exp;
+    ev.push({at:e.saved || e.date, by:e.by, ic:isIn ? '↓' : '↑', cls:isIn ? 'in' : 'out',
+      html:`${ua(e.unit)} ${esc(t(e.cat))} · <b>${fmt(amt)}</b> IQD${e.receipt ? ' · ' + esc(e.receipt) : ''}${e.writeOff ? ' · ' + t('{x} written off', {x:fmt(e.writeOff)}) : ''}${e.desc && e.desc !== e.cat ? ' · ' + descCell(e.desc) : ''}`});
+  }
+  for (const x of D.transactions.filter(x => x.sheet === 'chat'))
+    ev.push({at:x.date + 'T12:00', by:t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
+  for (const [u, amt] of Object.entries(D.config.oldDebtOverride || {})) {
+    const d = (D.transactions.find(x => x.sheet === 'chat' && x.unit === u) || {}).date;
+    const od = (D.oldDebt || []).find(x => x.unit === u);
+    if (d) ev.push({at:d + 'T11:59', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
+  }
+  for (const r of READINGS) {
+    ev.push({at:r.at || r.created, by:r.by, ic:'⚡', cls:'meter', html:`${ua(r.orig ? r.orig.unit : r.unit)} ${t('Meter reading sent')}: ${(+(r.orig || r).cur).toLocaleString('en-US')} (${esc(mLabel((r.orig || r).month))})${(r.orig || r).photo ? ' 📷' : ''}`});
+    if (r.review && r.review.at) ev.push({at:r.review.at, by:r.review.by, ic:r.status === 'approved' ? '✓' : '✕', cls:r.status === 'approved' ? 'in' : 'out',
+      html:`${ua(r.unit)} ${t(r.status === 'approved' ? 'Meter reading approved' : 'Meter reading rejected')}${r.review.fix ? ' · ' + t('corrected to {x}', {x:esc(String(r.review.fix.cur) + ', ' + mLabel(r.review.fix.month))}) : ''}`});
+  }
+  for (const c of COUNTS) ev.push({at:c.at, by:c.by, ic:'💵', cls:c.diff ? 'out' : 'in',
+    html:`${t('Cash count')}: <b>${fmt(c.counted)}</b> IQD${c.diff == null ? '' : c.diff === 0 ? ' · ' + t('Matches') : ' · ' + (c.diff > 0 ? t('Over by {x} IQD', {x:fmt(c.diff)}) : t('Short by {x} IQD', {x:fmt(-c.diff)}))}${c.out ? ' · ' + t('{x} handed over', {x:fmt(c.out)}) : ''}${c.note ? ' · ' + esc(c.note) : ''}`});
+  return ev.filter(e => e.at).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function activityView(v) {
+  if (COUNT_STATE === 'off') loadCounts().then(() => { if (location.hash.startsWith('#/activity')) render(); });
+  const all = activityList(), A = S.act || (S.act = {who:'all'});
+  const people = [...new Set(all.map(e => e.by).filter(Boolean))].sort();
+  const list = all.filter(e => A.who === 'all' || e.by === A.who);
+  v.append(h(`<div class="head"><div><h1>Activity</h1><p>${t('Everything done on the website, newest first: payments entered, debt changes, meter readings and approvals, and cash counts. Use it for shift handover and to trace mistakes.')}</p></div><div class="toolbar" id="tb"></div></div>`));
+  if (people.length > 1) $('#tb', v).append(seg([['all', t('Everyone')], ...people.map(p => [p, p])], A.who, x => { A.who = x; render(); }));
+  if (!list.length) { v.append(h(`<p class="muted">${t('Nothing yet.')}</p>`)); return; }
+  const days = new Map(); for (const e of list) { const d = String(e.at).length > 10 ? new Date(new Date(e.at).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : String(e.at).slice(0, 10); if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
+  const dayName = d => { const today = todayISO(), y = new Date(Date.now() - 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    return d === today ? t('Today') : d === y ? t('Yesterday') : new Date(d + 'T12:00').toLocaleDateString(LANG === 'en' ? 'en-GB' : LANG === 'ckb' ? 'ckb-IQ' : 'ar-IQ', {weekday:'long', day:'numeric', month:'long'}); };
+  const tm = a => String(a).length > 10 ? new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit'}) : '';
+  for (const [d, es] of [...days].slice(0, 60))
+    v.append(h(`<div class="card act-day"><h2>${esc(dayName(d))} <span class="faint small">${esc(d)} · ${es.length}</span></h2><ul class="act">${es.map(e => `<li class="${e.cls}"><span class="act-ic">${e.ic}</span><span class="act-t">${tm(e.at)}</span><span class="act-b">${e.html}</span><span class="act-by">${esc(e.by || '—')}</span></li>`).join('')}</ul></div>`));
+  v.append(h(`<p class="note small">${t('Entries already moved into the cash book are not shown here; they are in the Cash book page.')}</p>`));
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -1080,7 +1121,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');

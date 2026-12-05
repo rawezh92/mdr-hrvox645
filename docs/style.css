@@ -356,3 +356,14 @@ body[data-role=viewer] a[data-r=count]{display:none!important}
 .pw-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:18px;cursor:pointer;padding:6px}
 
 .bad-text{color:var(--bad-text)}
+
+/* activity */
+.act-day{margin-bottom:12px}.act-day h2{margin-bottom:6px}
+.act{list-style:none;margin:0;padding:0}
+.act li{display:grid;grid-template-columns:26px 48px 1fr auto;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)}
+.act li:first-child{border-top:0}
+.act-ic{text-align:center;font-weight:700}.act li.in .act-ic{color:var(--good-text)}.act li.out .act-ic{color:var(--bad-text)}.act li.meter .act-ic{color:var(--warn-text)}
+.act-t{color:var(--text-2);font-size:12px;font-variant-numeric:tabular-nums}
+.act-by{color:var(--text-2);font-size:12px;white-space:nowrap}
+.act-b a{color:inherit}
+@media (max-width:560px){.act li{grid-template-columns:22px 1fr}.act-t{display:none}.act-by{grid-column:2}}
