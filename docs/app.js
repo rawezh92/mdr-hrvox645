@@ -642,6 +642,8 @@ function activityList() {
     const od = (D.oldDebt || []).find(x => x.unit === u);
     if (d) ev.push({at:d + 'T11:59', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
   }
+  for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
+    ev.push({at:ec.date + 'T12:01', by:t('Rawezh (in chat)'), ic:'⇄', cls:'cut', html:`${ua(u)} ${t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})}`});
   for (const r of READINGS) {
     ev.push({at:r.at || r.created, by:r.by, ic:'⚡', cls:'meter', html:`${ua(r.orig ? r.orig.unit : r.unit)} ${t('Meter reading sent')}: ${(+(r.orig || r).cur).toLocaleString('en-US')} (${esc(mLabel((r.orig || r).month))})${(r.orig || r).photo ? ' 📷' : ''}`});
     if (r.review && r.review.at) ev.push({at:r.review.at, by:r.review.by, ic:r.status === 'approved' ? '✓' : '✕', cls:r.status === 'approved' ? 'in' : 'out',
@@ -737,6 +739,8 @@ function build() {
       t._alloc = used;
     }
     for (const m of sheetSvc) if (st[m] && st[m].status === 'due') st[m].status = 'sheet';
+    const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
+    if (ec) for (const m of ec.fromMonths || []) if (st[m]) { st[m].status = 'moved'; st[m].exp = 0; }
     u.svc = st; u.svcDue = due;
     u.svcExpected = due.reduce((a, m) => a + st[m].exp, 0);
     u.svcUnpaidMonths = due.filter(m => st[m].status === 'due');
@@ -785,12 +789,22 @@ function build() {
       }
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
+    if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
+      for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
+        if (left <= 0) break;
+        const x = el[m], use = Math.min(left, x.exp); left -= use;
+        if (use === x.exp) x.status = 'credit'; else { x.was = x.exp; x.exp -= use; x.cr = use; }
+      }
+    }
     u.el = el;
-    u.elecBilled = Object.values(el).reduce((a, x) => a + x.exp, 0);
+    u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
+    if (ec) { const left = u.svcOwed + u.elecBal, gap = ec.target != null ? ec.target - left : 0;
+      u.issues.push({kind:'Money moved', bad:!!gap, text:t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})
+        + (gap ? ' ' + t('Now owes {a} IQD, but the team said {b} IQD. Difference {c} IQD: check it. No charge was added.', {a:fmt(left), b:fmt(ec.target), c:fmt(Math.abs(gap))}) : '')}); }
     for (const m of cG) if (el[m] && el[m].status === 'sheet') u.issues.push({kind:'Not in the cash book', text:t('{m}: electricity marked paid (green) in the Tower C sheet, but no payment is in the cash book.', {m:mLabel(m)})});
     u.smart = (D.smart || {})[u.id] || null;
     if (u.smart && u.smart !== 'installed' && u.lived) u.issues.push({kind:'Smart meter not labelled', text:t('Smart meter: {s}', {s:t(u.smart)})});
@@ -1344,8 +1358,8 @@ function unitView(v, id) {
   </div>`);
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
-      const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' ? 'na' : 'paid';
-      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged'}[x.status]);
+      const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' ? 'na' : 'paid';
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money'}[x.status]) + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
