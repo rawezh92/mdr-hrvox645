@@ -176,7 +176,8 @@ for i, m in enumerate(MANUAL):
 config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.
 # Rawezh expects 365,000 left; the site shows the gap as a flag and does not add any charge to close it.
-config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', fromMonths=['2026-08', '2026-09'], target=365000,
+config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', fromMonths=['2026-08', '2026-09'], target=365000, agreed=True,   # Rawezh, 5 Dec 2026: "record it", charge the 6,860 gap
+   
     why='Aug + Sep service fees were charged by mistake; the 98,000 paid for them is moved to electricity')}
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)

@@ -7,6 +7,9 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Agreed balance adjustment":"ڕێکخستنی باڵانسی ڕێککەوتوو",
+    "Adjustment":"ڕێکخستن",
+    "Agreed balance {b} IQD set by Rawezh: {c} IQD added as an adjustment.":"باڵانسی ڕێککەوتوو {b} دینار لەلایەن ڕاوێژەوە: {c} دینار وەک ڕێکخستن زیادکرا.",
     "Money moved":"پارە گوازرایەوە",
     "{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.":"{x} دینار کە بە هەڵە بۆ کرێی خزمەتگوزاری {m} درابوو، گوازرایەوە بۆ کارەبا، کۆنترین پسوولە یەکەم.",
     "Now owes {a} IQD, but the team said {b} IQD. Difference {c} IQD: check it. No charge was added.":"ئێستا {a} دینار قەرزارە، بەڵام تیم گوتی {b} دینار. جیاوازی {c} دینار: بپشکنە. هیچ پارەیەک زیاد نەکرا.",
@@ -300,6 +303,9 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Agreed balance adjustment":"تسوية الرصيد المتفق عليه",
+    "Adjustment":"تسوية",
+    "Agreed balance {b} IQD set by Rawezh: {c} IQD added as an adjustment.":"الرصيد المتفق عليه {b} د.ع حدده راوێژ: أُضيف {c} د.ع كتسوية.",
     "Money moved":"نقل مبلغ",
     "{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.":"{x} د.ع دُفعت بالخطأ لرسوم خدمة {m} ونُقلت إلى الكهرباء، الأقدم أولاً.",
     "Now owes {a} IQD, but the team said {b} IQD. Difference {c} IQD: check it. No charge was added.":"المتبقي الآن {a} د.ع، لكن الفريق قال {b} د.ع. الفرق {c} د.ع: يرجى التحقق. لم تُضف أي رسوم.",

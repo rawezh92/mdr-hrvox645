@@ -14,8 +14,8 @@ const DICT = () => (window.I18N && window.I18N[LANG]) || {};
 const t = (k, v) => { let s = (LANG !== 'en' && DICT()[k]) || k; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
 const MNAMES = () => (window.I18N && window.I18N.months[LANG]) || window.I18N.months.en;
 const kd = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);   // Kurdish digits, used for month numbers
-const mLabel = k => !k ? '—' : k === 'old' ? t('Old debt (before June)') : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
-const mShort = k => k === 'old' ? t('Old debt') : LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
+const mLabel = k => !k ? '—' : k === 'old' ? t('Old debt (before June)') : k === 'adj' ? t('Agreed balance adjustment') : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+const mShort = k => k === 'old' ? t('Old debt') : k === 'adj' ? t('Adjustment') : LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
 const RTL = () => LANG !== 'en';
 /* translate fixed text already in the DOM (headings, labels, buttons, table heads, categories) */
 const ATTRS = ['placeholder','title','aria-label'];
@@ -439,10 +439,10 @@ function owingList() {
   }).filter(x => x.n >= 2 && x.svc + x.el > 0).sort((a, b) => (b.svc + b.el) - (a.svc + a.el));
 }
 function waText(x) {   // Kurdish, polite (the team is generous with residents)
-  const u = x.u, ml = ms => ms.filter(m => m !== 'old').map(m => kd(+m.slice(5, 7))).join('، ');
+  const u = x.u, ml = ms => ms.filter(m => /^\d{4}-\d\d$/.test(m)).map(m => kd(+m.slice(5, 7))).join('، ');
   const parts = [];
   if (x.svc) parts.push(`خزمەتگوزاری (مانگی ${ml(x.sm)}): ${kd(fmt(x.svc))} دینار`);
-  if (x.el) parts.push(`کارەبا${x.em.filter(m => m !== 'old').length ? ` (مانگی ${ml(x.em)})` : ''}${x.em.includes('old') ? ' + قەرزی کۆنی پێش مانگی ٦' : ''}: ${kd(fmt(x.el))} دینار`);
+  if (x.el) parts.push(`کارەبا${x.em.filter(m => /^\d{4}-\d\d$/.test(m)).length ? ` (مانگی ${ml(x.em)})` : ''}${x.em.includes('old') ? ' + قەرزی کۆنی پێش مانگی ٦' : ''}: ${kd(fmt(x.el))} دینار`);
   return `سڵاو${u.resident ? ' بەڕێز ' + u.resident : ''}،\nئێمە سێرڤیس تایمزین لە قەیوان میرادۆر. بۆ شوقەی ${u.id} ئەم بڕانە ماون:\n${parts.join('\n')}\nکۆی گشتی: ${kd(fmt(x.svc + x.el))} دینار.\nتکایە کاتێک بۆت گونجا سەردانی ئۆفیسی سێرڤیس تایمز بکە. ئەگەر پێشتر پارەت داوە، تکایە ئاگادارمان بکەرەوە بۆ ئەوەی ڕاستی بکەینەوە. سوپاس.`;
 }
 function followUp(v) {
@@ -796,6 +796,10 @@ function build() {
         if (use === x.exp) x.status = 'credit'; else { x.was = x.exp; x.exp -= use; x.cr = use; }
       }
     }
+    if (ec && ec.agreed && ec.target != null) {   // agreed balance: charge the gap as one adjustment line (Rawezh, 5 Dec 2026)
+      const cur = u.svcOwed + Object.values(el).filter(x => x.status === 'due').reduce((a, x) => a + x.exp, 0);
+      if (ec.target > cur) el.adj = {status:'due', exp:ec.target - cur, kwh:null, by:[], adj:true};
+    }
     u.el = el;
     u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
@@ -803,7 +807,8 @@ function build() {
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
     if (ec) { const left = u.svcOwed + u.elecBal, gap = ec.target != null ? ec.target - left : 0;
-      u.issues.push({kind:'Money moved', bad:!!gap, text:t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})
+      u.issues.push({kind:'Money moved', bad:!!gap && !ec.agreed, text:t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})
+        + (ec.agreed && u.el.adj ? ' ' + t('Agreed balance {b} IQD set by Rawezh: {c} IQD added as an adjustment.', {b:fmt(ec.target), c:fmt(u.el.adj.exp)}) : '')
         + (gap ? ' ' + t('Now owes {a} IQD, but the team said {b} IQD. Difference {c} IQD: check it. No charge was added.', {a:fmt(left), b:fmt(ec.target), c:fmt(Math.abs(gap))}) : '')}); }
     for (const m of cG) if (el[m] && el[m].status === 'sheet') u.issues.push({kind:'Not in the cash book', text:t('{m}: electricity marked paid (green) in the Tower C sheet, but no payment is in the cash book.', {m:mLabel(m)})});
     u.smart = (D.smart || {})[u.id] || null;
