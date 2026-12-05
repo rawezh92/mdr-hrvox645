@@ -715,6 +715,8 @@ function activityList() {
     ev.push({at:c.at || c.date, by:c.by || t('Rawezh (in chat)'), ic:'⏳', cls:'out', html:`${ua(c.unit)} ${t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:esc(t(c.cat)), d:c.date, x:fmt(c.amount)})}${c.who ? ' (' + esc(c.who) + ')' : ''}`});
   for (const [u, sw] of Object.entries(D.config.svcWaive || {}))
     ev.push({at:sw.at || sw.date, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
+  for (const [u, ee] of Object.entries(D.config.elecEst || {}))
+    ev.push({at:ee.at || ee.date, by:t('Rawezh (in chat)'), ic:'⚡', cls:'cut', html:`${ua(u)} ${t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:esc(ee.months.map(mLabel).join(', ')), x:fmt(ee.amount)})}`});
   for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
     ev.push({at:ec.at || ec.date, by:t('Rawezh (in chat)'), ic:'⇄', cls:'cut', html:`${ua(u)} ${t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})}`});
   for (const r of READINGS) {
@@ -810,6 +812,7 @@ function adminView(v) {
   const sc = [];
   for (const [u, x] of Object.entries(c.oldDebtOverride || {})) sc.push([u, t('Old debt cut to {x} IQD', {x:fmt(x)})]);
   for (const [u, x] of Object.entries(c.elecCredit || {})) sc.push([u, t('{x} IQD moved from service fee to electricity', {x:fmt(x.amount)}) + (x.agreed ? ' · ' + t('agreed balance {b} IQD', {b:fmt(x.target)}) : '')]);
+  for (const [u, x] of Object.entries(c.elecEst || {})) sc.push([u, t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:x.months.map(mLabel).join(', '), x:fmt(x.amount)})]);
   for (const [u, x] of Object.entries(c.svcWaive || {})) sc.push([u, t('Charged only from {m}', {m:mLabel(x.before)})]);
   for (const [u, x] of Object.entries(OLD_WAIVED)) sc.push([u, t('Old debt not charged')]);
   for (const u of M.unitList.filter(u => u.vip)) sc.push([u.id, t('No charge (VIP / owner)')]);
@@ -1018,6 +1021,9 @@ function build() {
         if (f && !el[m]) el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
       }
     }
+    const ee = (cfg.elecEst || {})[u.id];   // agreed estimate per month, replaces the meter bill (Rawezh, 5 Dec 2026)
+    if (ee) { for (const m of ee.months) el[m] = {status:'due', exp:ee.amount, kwh:null, by:[], est:true};
+      u.issues.push({kind:'Estimated electricity', text:t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:ee.months.map(mLabel).join(', '), x:fmt(ee.amount)}) + (ee.why ? ' ' + ee.why : '')}); }
     const sheetEl = new Set(c ? c.elecGreen : []);
     const cG = (D.cGreen || []).filter(x => x.unit === u.id).map(x => x.month);   // green in the Tower C sheet
     for (const m of cG) sheetEl.add(m);

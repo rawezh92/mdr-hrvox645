@@ -7,6 +7,8 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Estimated electricity":"کارەبای خەمڵێنراو",
+    "Electricity for {m} is estimated at {x} IQD a month, agreed by the team.":"کارەبای {m} بە {x} دینار بۆ هەر مانگێک خەمڵێنراوە، بە ڕێککەوتنی تیمەکە.",
     "Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.":"هێڵی #{id} ی دەفتەری پارە ({d}) مانگەکانی کارەبا دەڵێت بەڵام بڕی پارەی نییە، بۆیە وەک دراو ناژمێردرێن.",
     "Not paid yet":"هێشتا نەدراوە",
     "{q} × {c} taken on {d}, not paid yet: {x} IQD.":"{q} × {c} لە {d} وەرگیرا، هێشتا پارەکەی نەدراوە: {x} دینار.",
@@ -414,6 +416,8 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Estimated electricity":"كهرباء تقديرية",
+    "Electricity for {m} is estimated at {x} IQD a month, agreed by the team.":"كهرباء {m} مقدّرة بـ {x} د.ع شهرياً، باتفاق الفريق.",
     "Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.":"سطر الدفتر #{id} ({d}) يذكر أشهر كهرباء بدون مبلغ، لذا لا تُحتسب مدفوعة.",
     "Not paid yet":"لم يُدفع بعد",
     "{q} × {c} taken on {d}, not paid yet: {x} IQD.":"{q} × {c} أُخذت في {d} ولم تُدفع بعد: {x} د.ع.",

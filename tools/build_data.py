@@ -237,6 +237,9 @@ config['svcWaive'] = {'B1001': dict(date='2026-12-05', at='2026-12-05T14:27:00+0
 config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', at='2026-12-05T13:58:00+03:00', agreedAt='2026-12-05T14:01:00+03:00', fromMonths=['2026-08', '2026-09'], target=365000, agreed=True,   # Rawezh, 5 Dec 2026: "record it", charge the 6,860 gap
    
     why='Aug + Sep service fees were charged by mistake; the 98,000 paid for them is moved to electricity')}
+# estimated electricity for months with no usable meter bill (Rawezh, 5 Dec 2026): a fixed amount per month replaces the meter bill
+config['elecEst'] = {'B1201': dict(date='2026-12-05', at='2026-12-05T21:09:00+03:00', months=['2026-08', '2026-09', '2026-10'], amount=25000,
+    why='The meter rows for these months billed the whole meter from zero, so the team agreed an estimate of 25,000 per month')}
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
