@@ -139,8 +139,31 @@ if os.path.exists(BIZ):
             biz.append(dict(sheet=name, row=i, shop=str(shop).strip() if shop is not None else None, owner=s(owner) if owner not in (0, '0') else None,
                 prev=prev, cur=cur, kwh=kwh, rate=rate or 185, bill=round(kwh * (rate or 185)) if kwh is not None else None,
                 fromD=dd(rv[6]), toD=dd(rv[7]), paid=rgb.upper().endswith('C6EFCE'), colM=n(rv[12]) if len(rv) > 12 else None))
+# Tower C electricity sheet: green fill on the apartment number = paid (Rawezh's colour rule). Sheet "Tower C" = Oct 2026, "NOV 11" = Nov 2026.
+TC = os.environ.get('ST_TOWER_C', '/mnt/project-files/Files/Tower C.xlsx')
+cGreen = []
+if os.path.exists(TC):
+    for name, mon in (('Tower C', '2026-10'), ('NOV 11', '2026-11')):
+        tw = openpyxl.load_workbook(TC)
+        if name not in tw.sheetnames: continue
+        for r in tw[name].iter_rows(min_row=2):
+            u = s(r[0].value); rgb = r[0].fill.fgColor.rgb if isinstance(r[0].fill.fgColor.rgb, str) else ''
+            if u and re.fullmatch(r'C\d+', u) and rgb.upper().endswith('C6EFCE'): cGreen.append(dict(unit=u, month=mon))
+# Smart meters (Towers B and C): grid floor x apartment position, colour = status (legend in the file, 5 Dec 2026).
+SM = os.environ.get('ST_SMART', '/mnt/project-files/Files/Tower BC smart meter.xlsx')
+smart = {}
+if os.path.exists(SM):
+    sw = openpyxl.load_workbook(SM); ST = {'FF00B050': 'installed', 'FFFF0000': 'not labelled', 'FFFFFF00': 'in progress'}
+    for name, pre in (('Tower B', 'B'), ('Tower C', 'C')):
+        if name not in sw.sheetnames: continue
+        for row in sw[name].iter_rows(min_row=2):
+            f = row[0].value
+            if not isinstance(f, int): continue
+            for x in row[1:10]:
+                rgb = x.fill.fgColor.rgb if isinstance(x.fill.fgColor.rgb, str) else None
+                if rgb in ST: smart[f'{pre}{f}{x.column - 1:02d}'] = ST[rgb]
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
-            stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz)
+            stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
 if os.environ.get('ST_PLAIN_OUT'):
     open(os.environ['ST_PLAIN_OUT'], 'wb').write(raw)

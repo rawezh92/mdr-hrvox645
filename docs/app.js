@@ -313,6 +313,8 @@ function readingsView(v) {
             <button class="btn primary" data-act="approved" type="button">✓ ${t('Approve')}</button><button class="btn danger" data-act="rejected" type="button">✕ ${t('Reject')}</button></div>` : ''}
       </div></div>`;
   };
+  if (D.smart) { const sv = Object.values(D.smart), c = k => sv.filter(x => x === k).length;
+    v.append(h(`<p class="note small">${t('Smart meters (file of 5 Dec 2026): {a} installed, {b} not labelled, {c} in progress.', {a:c('installed'), b:c('not labelled'), c:c('in progress')})}</p>`)); }
   v.append(h(`<h2 class="sec-h">${t('Waiting for approval')} <span class="pill">${pend.length}</span></h2>`));
   v.append(h(pend.length ? `<div class="rd-list">${pend.map(card).join('')}</div>` : `<p class="muted">${t('Nothing waiting. New readings from the phones appear here.')}</p>`));
   if (done.length) { v.append(h(`<details class="card" style="margin-top:16px"><summary><b>${t('Reviewed')}</b> <span class="pill">${done.length}</span></summary><div class="rd-list" style="margin-top:12px">${done.map(card).join('')}</div></details>`)); }
@@ -693,6 +695,8 @@ function build() {
       }
     }
     const sheetEl = new Set(c ? c.elecGreen : []);
+    const cG = (D.cGreen || []).filter(x => x.unit === u.id).map(x => x.month);   // green in the Tower C sheet
+    for (const m of cG) sheetEl.add(m);
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     // old estimated debt before June (Qarzi karaba). Rawezh, 4 Dec 2026: only green in the old sheet means paid; anything else is owed
     // unless the cash book shows the payment (the cash book wins). OLD_WAIVED: debts the team decided not to charge.
@@ -722,6 +726,9 @@ function build() {
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
+    for (const m of cG) if (el[m] && el[m].status === 'sheet') u.issues.push({kind:'Not in the cash book', text:t('{m}: electricity marked paid (green) in the Tower C sheet, but no payment is in the cash book.', {m:mLabel(m)})});
+    u.smart = (D.smart || {})[u.id] || null;
+    if (u.smart && u.smart !== 'installed' && u.lived) u.issues.push({kind:'Meter', text:t('Smart meter: {s}', {s:t(u.smart)})});
     // a first reading from 0 far above a normal month may be a reused meter (Rawezh, 4 Dec 2026). Flag only; the bill is not changed.
     const NORMAL_KWH = {64:165, 98:178, 102:197, 160:288, 201:461};
     for (const b of u.bills) if (b.prev === 0 && b.billable && NORMAL_KWH[u.size] && b.kwh > 2 * NORMAL_KWH[u.size] && u.building === 'C')
@@ -1256,7 +1263,7 @@ function unitView(v, id) {
     <div class="card kpi"><div class="label">Service fee owed</div><div class="value" style="${u.svcOwed ? 'color:var(--bad-text)' : u.svcWaived ? 'color:var(--text-3)' : ''}">${u.billable ? fmt(u.svcOwed) : u.svcWaived ? '(' + fmt(u.svcWaived) + ')' : '—'}<small>${u.billable || u.svcWaived ? 'IQD' : ''}</small></div><div class="sub">${u.billable ? t('{a} unpaid of {b} months to {m}', {a:u.svcUnpaidMonths.length, b:u.svcDue.length, m:mLabel(M.dueThrough)}) : u.vip ? (u.svcWaived ? t('Not charged (VIP). Would be {x} IQD for {n} months to {m}.', {x:fmt(u.svcWaived), n:u.svcWaivedMonths.length, m:mLabel(M.dueThrough)}) : t('VIP: no fee')) : !u.lived ? t('Not counted: no sign anyone lives here') : t('No fee start date')}</div></div>
     <div class="card kpi"><div class="label">Electricity owed</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${fmt(u.elecBal)}<small>IQD</small></div><div class="sub">${t('{a} unpaid of {b} meter bills · {c} paid in cash book', {a:u.elecUnpaidMonths.length, b:Object.keys(u.el).length, c:fmt(u.elecPaid)})}</div></div>
     <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${t('{n} payments, last {d}', {n:u.tx.filter(x => x.inc).length, d:u.last || t('never')})}</div></div>
-    <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}</div></div>
+    <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}${u.smart ? ' · ' + t('Smart meter: {s}', {s:t(u.smart)}) : ''}</div></div>
   </div>`));
   const g = h(`<div class="grid cols-2">
     <div class="card"><h2>Resident</h2><dl class="kv">
