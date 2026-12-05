@@ -6,10 +6,13 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Service Times Portal</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#e61d25">
+<link rel="apple-touch-icon" href="app-icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612051133">
+<link rel="stylesheet" href="style.css?v=202612051150">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -50,6 +53,7 @@
       <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select>
       <button id="themeBtn" class="btn ghost sm" type="button" aria-label="Switch light or dark theme">Theme</button>
       <button id="lockBtn" class="btn ghost sm" type="button">Lock</button>
+      <button id="installBtn" class="btn ghost sm" type="button" hidden>Install on this PC</button>
       <small id="builtAt"></small>
     </div>
   </aside>
@@ -67,8 +71,8 @@
 
 <script src="vendor/chart.umd.min.js"></script>
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="config.js?v=202612051133"></script>
-<script src="i18n.js?v=202612051133"></script>
-<script src="app.js?v=202612051133"></script>
+<script src="config.js?v=202612051150"></script>
+<script src="i18n.js?v=202612051150"></script>
+<script src="app.js?v=202612051150"></script>
 </body>
 </html>

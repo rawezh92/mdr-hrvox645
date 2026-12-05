@@ -155,6 +155,11 @@ $('#lockForm').addEventListener('submit', async e => {
 });
 $('#pwShow').addEventListener('click', () => { const i = $('#pw'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; $('#pwShow').textContent = on ? '🙈' : '👁'; i.focus(); });
 $('#pw').addEventListener('keyup', e => { if (e.getModifierState) $('#capsMsg').hidden = !e.getModifierState('CapsLock'); });
+/* install as a PC app (Chrome / Edge): the button shows only when the browser offers it (Rawezh, 5 Dec 2026) */
+let INSTALL = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; const b = $('#installBtn'); if (b) { b.textContent = t('Install on this PC'); b.hidden = false; } });
+window.addEventListener('appinstalled', () => { INSTALL = null; const b = $('#installBtn'); if (b) b.hidden = true; });
+$('#installBtn').addEventListener('click', async () => { if (!INSTALL) return; INSTALL.prompt(); await INSTALL.userChoice.catch(() => {}); INSTALL = null; $('#installBtn').hidden = true; });
 $('#lockBtn').addEventListener('click', () => { store.del('st_key'); location.hash = ''; location.reload(); });
 function setLang(l, rerender = true) {
   LANG = l; store.set('st_lang', l); if (ME) store.set('st_lang_' + ME.name, l);
