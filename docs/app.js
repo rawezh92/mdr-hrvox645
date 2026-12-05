@@ -1118,6 +1118,7 @@ function quickFind(q) {
     else if (u.id.startsWith(qid)) score = 70;
     else if (digitsOnly && (qd.length >= 4 || /^0/.test(q)) && u.phone && phoneKey(u.phone).includes(qd)) score = 60;
     else if (!digitsOnly && q.length >= 2 && u.resident && normTxt(u.resident).includes(q)) score = normTxt(u.resident).startsWith(q) ? 55 : 50;
+    else if (!digitsOnly && q.length >= 2 && (D.config.family || {})[u.id] && D.config.family[u.id].some(n => normTxt(n).includes(q))) score = 45;
     else if (q.length >= 3 && u.stickers.some(s => normTxt(s.plate).replace(/\s/g, '').includes(q.replace(/\s/g, '')))) score = 40;
     if (score) out.push([score, u]);
   }
@@ -1370,6 +1371,7 @@ function unitView(v, id) {
       <dt>Sold / handed over</dt><dd>${esc(t(u.sold || '—'))}${u.handover ? ' · ' + u.handover : ''}</dd>
       <dt>Lived in?</dt><dd>${esc(t(u.inhabited || '—'))}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
       <dt>Service fee from</dt><dd>${u.feeStart || '—'}</dd>
+      ${(D.config.family || {})[u.id] ? `<dt>${t('Family members')}</dt><dd class="rtl">${D.config.family[u.id].map(esc).join('، ')}</dd>` : ''}
       <dt>Car stickers</dt><dd>${u.stickers.length ? u.stickers.map(s => `${esc(s.plate || '')} ${esc(s.car || '')}`).join('<br>') : '—'}</dd>
     </dl></div>
     <div class="card"><h2>Issues to check <span class="faint">(${u.issues.length})</span></h2>${u.issues.length ? u.issues.map(x => `<div class="issue ${x.bad ? 'bad' : ''}"><b>${esc(t(x.kind))}:</b> ${esc(x.text)}</div>`).join('') : '<p class="muted">Nothing flagged.</p>'}</div>
