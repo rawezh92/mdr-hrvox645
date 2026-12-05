@@ -835,6 +835,87 @@ function BACKUP_CARD(v) {
   }
 }
 
+/* ---------------- reports: one page for day, week, month and year (Rawezh, 5 Dec 2026) ----------------
+   Money received and spent, by category, and how many of each thing was sold. Visual, with icons, and printable. */
+const SOLD = [   // [key, icon, label, unit]
+  ['entryCard', '🪪', 'Entrance smart cards', 'cards'], ['sticker', '🚗', 'Car stickers', 'stickers'], ['lpg', '🔥', 'LPG gas', 'm³'],
+  ['gasCard', '💳', 'Gas cards', 'cards'], ['ev', '⚡', 'EV charging cards', 'cards'], ['hd', '📺', 'HD boxes', 'boxes'],
+  ['svc', '🏢', 'Service fee payments', 'payments'], ['el', '💡', 'Electricity payments', 'payments']];
+function soldOf(x) {   // what one income line sold: [[key, qty, sure]]
+  const d = x.desc || '', q = +x.qty || 0, it = x.item;
+  if (it === 'cardLpg') return [['gasCard', 1, true], ['lpg', q || 0, true]];
+  if (it === 'gasCard' || it === 'gasCardLost') return [['gasCard', q || 1, true]];
+  if (it === 'lpg') return [['lpg', q, true]];
+  if (it === 'sticker') return [['sticker', q || 1, true]];
+  if (it === 'entryCard') return [['entryCard', q || 1, true]];
+  if (it && /^ev/.test(it)) return [['ev', q || 1, true]];
+  if (it && /^hd/.test(it)) return [['hd', q || 1, true]];
+  switch (x.cat) {
+    case 'Service fee': return [['svc', 1, true]];
+    case 'Electricity': return [['el', 1, true]];
+    case 'Entrance smart card': return [['entryCard', Math.max(1, Math.round(x.inc / 3000)), false]];
+    case 'Car sticker': return [['sticker', Math.max(1, Math.round(x.inc / (priceOn('sticker', x.date) || x.inc))), false]];
+    case 'EV charging card': return [['ev', 1, false]];
+    case 'HD Box': return [['hd', 1, false]];
+    case 'LPG gas & gas card': {
+      const m = /\[?\s*(\d+(?:[.,]\d+)?)\s*m\b\]?/i.exec(d), card = /card|kart|karti|karty|کارت/i.test(d);
+      const out = card ? [['gasCard', 1, true]] : [];
+      if (m) out.push(['lpg', +m[1].replace(',', '.'), true]);
+      else if (!card && x.inc) out.push(['lpg', Math.round(x.inc / (priceOn('lpg', x.date) || x.inc) * 10) / 10, false]);
+      return out;
+    }
+  }
+  return [];
+}
+function reportsView(v) {
+  const R = S.rep || (S.rep = {kind:'day', d:todayISO()});
+  const add = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const range = () => {   // [from, to] inclusive, Baghdad dates; the week starts on Saturday
+    const d = R.d;
+    if (R.kind === 'day') return [d, d];
+    if (R.kind === 'week') { const wd = new Date(d + 'T12:00:00Z').getUTCDay(), from = add(d, -((wd + 1) % 7)); return [from, add(from, 6)]; }
+    if (R.kind === 'month') { const m = d.slice(0, 7); return [m + '-01', add(addM(m, 1) + '-01', -1)]; }
+    return [d.slice(0, 4) + '-01-01', d.slice(0, 4) + '-12-31'];
+  };
+  const step = n => { R.d = R.kind === 'day' ? add(R.d, n) : R.kind === 'week' ? add(R.d, 7 * n) : R.kind === 'month' ? addM(R.d.slice(0, 7), n) + '-15' : (+R.d.slice(0, 4) + n) + '-06-15'; render(); };
+  const [from, to] = range();
+  const loc = LANG === 'en' ? 'en-GB' : LANG === 'ckb' ? 'ckb-IQ' : 'ar-IQ';
+  const dl = (iso, o) => new Date(iso + 'T12:00:00Z').toLocaleDateString(loc, {timeZone:'UTC', ...o});
+  const title = R.kind === 'day' ? (R.d === todayISO() ? t('Today') + ' · ' : '') + dl(R.d, {weekday:'long', day:'numeric', month:'long', year:'numeric'})
+    : R.kind === 'week' ? dl(from, {day:'numeric', month:'short'}) + ' – ' + dl(to, {day:'numeric', month:'short', year:'numeric'})
+    : R.kind === 'month' ? mLabel(from.slice(0, 7)) : from.slice(0, 4);
+  const all = M.tx.map(splitCat).filter(x => x.date && x.date >= from && x.date <= to);
+  const special = c => /carry-over|Head office/.test(c || '');
+  const ins = all.filter(x => +x.inc > 0 && !special(x.cat)), outs = all.filter(x => +x.exp > 0), other = all.filter(x => +x.inc > 0 && special(x.cat));
+  const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
+  const inSum = sum(ins, x => x.inc), outSum = sum(outs, x => x.exp);
+  const byCat = (a, f) => { const o = {}; for (const x of a) o[x.cat] = (o[x.cat] || 0) + (+f(x) || 0); return Object.entries(o).sort((p, q) => q[1] - p[1]); };
+  const sold = {}; for (const x of ins) for (const [k, q, sure] of soldOf(x)) { const o = sold[k] || (sold[k] = {q:0, amt:0, sure:true, n:0}); o.q += q; o.n++; if (!sure) o.sure = false; }
+  for (const x of ins) { const ks = soldOf(x); if (ks.length) sold[ks[ks.length - 1][0]].amt += +x.inc || 0; }
+  const bars = (rows, total, cls) => rows.length ? rows.map(([c, a]) => `<div class="rp-bar ${cls}"><div class="rp-bl"><span>${esc(t(c))}</span><b>${fmt(a)}</b></div><i style="width:${total ? Math.max(2, a / total * 100) : 0}%"></i></div>`).join('') : `<p class="muted small">${t('Nothing')}</p>`;
+  v.append(h(`<div class="head"><div><h1>${t('Reports')}</h1><p>${t('Money received and spent, and what was sold, for a day, a week, a month or a year.')}</p></div>
+    <div class="toolbar no-print" id="rpTb"></div></div>`));
+  const tb = $('#rpTb', v);
+  tb.append(seg([['day', t('Day')], ['week', t('Week')], ['month', t('Month')], ['year', t('Year')]], R.kind, k => { R.kind = k; render(); }));
+  tb.append(h(`<span class="rp-nav"><button class="btn sm" type="button" id="rpPrev" aria-label="${t('Earlier')}">◀</button><input type="date" id="rpDate" value="${R.d}" max="${todayISO()}"><button class="btn sm" type="button" id="rpNext" aria-label="${t('Later')}">▶</button><button class="btn sm" type="button" id="rpToday">${t('Today')}</button><button class="btn sm" type="button" id="rpPrint">🖨 ${t('Print')}</button></span>`));
+  $('#rpPrev', v).onclick = () => step(-1); $('#rpNext', v).onclick = () => step(1); $('#rpToday', v).onclick = () => { R.d = todayISO(); render(); };
+  $('#rpDate', v).onchange = e => { if (e.target.value) { R.d = e.target.value; render(); } }; $('#rpPrint', v).onclick = () => window.print();
+  v.append(h(`<div class="rp-title"><span class="logo" aria-hidden="true"></span><div><h2>${esc(title)}</h2><p class="faint small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Printed {d}', {d:todayISO()})}${ME ? ' · ' + esc(ME.name) : ''}</p></div></div>`));
+  v.append(h(`<div class="grid kpis cols-3 rp-kpis">
+    <div class="card kpi"><div class="label">↓ ${t('Money received')}</div><div class="value" style="color:var(--good-text)">${fmt(inSum)}<small>IQD</small></div><div class="sub">${t('{n} payments', {n:ins.length})}</div></div>
+    <div class="card kpi"><div class="label">↑ ${t('Money spent')}</div><div class="value" style="color:var(--bad-text)">${fmt(outSum)}<small>IQD</small></div><div class="sub">${t('{n} payments', {n:outs.length})}</div></div>
+    <div class="card kpi"><div class="label">= ${t('Left over')}</div><div class="value">${fmt(inSum - outSum)}<small>IQD</small></div><div class="sub">${other.length ? t('Not counted as income') + ': ' + fmt(sum(other, x => x.inc)) : '&nbsp;'}</div></div></div>`));
+  const soldRows = SOLD.filter(([k]) => sold[k]).map(([k, ic, lab, un]) => `<div class="rp-sold"><span class="rp-ic" aria-hidden="true">${ic}</span><div><b>${sold[k].sure ? '' : '≈ '}${fmt1(sold[k].q)}</b> <span class="faint">${esc(t(un))}</span><div class="small">${esc(t(lab))}</div></div><div class="n small faint">${fmt(sold[k].amt)} IQD</div></div>`).join('');
+  v.append(h(`<div class="card"><h2>${t('What was sold')}</h2>${soldRows ? `<div class="rp-solds">${soldRows}</div>` : `<p class="muted small">${t('Nothing')}</p>`}
+    ${Object.values(sold).some(o => !o.sure) ? `<p class="note small">${t('≈ means the number was worked out from the amount, because the cash book line does not say how many.')}</p>` : ''}</div>`));
+  v.append(h(`<div class="grid cols-2"><div class="card"><h2>↓ ${t('Received by category')}</h2>${bars(byCat(ins, x => x.inc), inSum, 'in')}</div><div class="card"><h2>↑ ${t('Spent by category')}</h2>${bars(byCat(outs, x => x.exp), outSum, 'out')}</div></div>`));
+  const rows = all.filter(x => +x.inc > 0 || +x.exp > 0).sort((a, b) => String(b.saved || b.date).localeCompare(String(a.saved || a.date)));
+  if (rows.length) v.append(h(`<details class="card flush rp-list" ${R.kind === 'day' ? 'open' : ''}><summary><h2 style="display:inline">${t('Every payment')} <span class="faint">(${rows.length})</span></h2></summary><div class="tbl-wrap"><table><thead><tr><th>${t('Date')}</th><th>${t('Apt')}</th><th>${t('Description')}</th><th>${t('By')}</th><th class="n">${t('In')}</th><th class="n">${t('Out')}</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td style="white-space:nowrap">${esc(x.date)}${x.saved ? ' <span class="faint small">' + esc(new Date(x.saved).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:TZ})) + '</span>' : ''}</td><td>${x.unit ? `<a href="#/unit/${esc(x.unit)}">${esc(x.unit)}</a>` : ''}</td><td class="wrap">${esc(t(x.cat))}${x.desc && x.desc !== x.cat ? ' · ' + descCell(x.desc) : ''}</td><td class="small">${esc(x.by || '')}</td><td class="n">${+x.inc ? fmt(x.inc) : ''}</td><td class="n">${+x.exp ? fmt(x.exp) : ''}</td></tr>`).join('')}
+    </tbody></table></div></details>`));
+  if (R.kind === 'month') v.append(h(`<p class="no-print"><a class="btn" href="#/close">📄 ${t('Monthly report for head office')} →</a></p>`));
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -1315,7 +1396,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, admin:adminView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, admin:adminView, reports:reportsView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');

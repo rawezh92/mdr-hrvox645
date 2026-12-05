@@ -381,3 +381,16 @@ body:not([data-role=admin]) a[data-r=admin]{display:none!important}
 .adm-form{border-top:1px solid var(--line);padding:14px 16px}
 .adm-form h3{margin:0 0 10px;font-size:15px}
 .adm-form .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;margin-bottom:10px}
+
+/* reports */
+.rp-nav{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rp-nav input[type=date]{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface,transparent);color:inherit;font:inherit}
+.rp-title{display:flex;gap:12px;align-items:center;margin:4px 0 14px}.rp-title h2{margin:0;font-size:20px}.rp-title p{margin:2px 0 0}
+.rp-kpis{margin-bottom:14px}
+.rp-solds{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.rp-sold{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rp-sold b{font-size:20px}.rp-ic{font-size:26px;text-align:center}
+.rp-bar{margin:8px 0}.rp-bl{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:3px}
+.rp-bar i{display:block;height:8px;border-radius:4px;background:var(--good-text)}.rp-bar.out i{background:var(--bad-text)}
+.rp-list summary{padding:14px 16px;cursor:pointer}
+@media print{.rp-list{display:block}.rp-list>summary{list-style:none}.rp-list:not([open])>div{display:block}.rp-bar i,.rp-sold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
