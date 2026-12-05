@@ -615,6 +615,18 @@ function bizView(v, arg) {
   if (B.loose.length) v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Cash book payments from the business area not matched to a shop')}</h2><ul class="flag-list">${B.loose.map(x => `<li>${esc(x.date)} · ${fmt(x.inc)} IQD · ${descCell(x.desc)}</li>`).join('')}</ul></div>`));
 }
 
+/* one flag type at a time (Rawezh, 5 Dec 2026): only the apartments with that flag, biggest debt first */
+function flagView(v, kind) {
+  const rows = M.unitList.map(u => ({u, xs:u.issues.filter(x => x.kind === kind)})).filter(r => r.xs.length)
+    .sort((a, b) => (b.u.owed || 0) - (a.u.owed || 0) || a.u.id.localeCompare(b.u.id, undefined, {numeric:true}));
+  v.append(h(`<div class="head"><div><a href="#/dashboard" class="small">← ${t('Dashboard')}</a><h1>${esc(t(kind))}</h1><p>${t('{n} apartments. Biggest amount owed first.', {n:rows.length})}</p></div></div>`));
+  if (!rows.length) { v.append(h(`<p class="muted">${t('Nobody here.')}</p>`)); return; }
+  v.append(h(`<div class="card flush"><div class="tbl-wrap"><table><thead><tr><th>${t('Apt')}</th><th>${t('Resident')}</th><th>${t('What to check')}</th><th class="n">${t('Owed')}</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td><a href="#/unit/${r.u.id}"><b>${r.u.id}</b></a></td><td class="rtl">${esc(r.u.resident || '—')}${r.u.phone ? `<div class="faint small" dir="ltr">${esc(r.u.phone)}</div>` : ''}</td>
+      <td>${r.xs.map(x => `<div class="${x.bad ? 'bad-text' : ''}">${esc(t(x.text))}</div>`).join('')}</td><td class="n">${r.u.owed > 0 ? fmt(r.u.owed) : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div>`));
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -628,7 +640,7 @@ function build() {
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
   const ob = onlineBills();
   for (const b of D.meter.concat(ob.out)) if (units.has(b.unit)) units.get(b.unit).bills.push(b);
-  for (const c of ob.clash) if (units.has(c.unit)) units.get(c.unit).issues.push({kind:'Meter', text:t('{m}: phone reading {a} differs from the meter sheet {b}. The sheet is used.', {m:mLabel(c.month), a:fmt(c.phone), b:fmt(c.sheet)})});
+  for (const c of ob.clash) if (units.has(c.unit)) units.get(c.unit).issues.push({kind:'Meter reading problem', text:t('{m}: phone reading {a} differs from the meter sheet {b}. The sheet is used.', {m:mLabel(c.month), a:fmt(c.phone), b:fmt(c.sheet)})});
   for (const s of D.stickers) if (units.has(s.unit)) units.get(s.unit).stickers.push(s);
   const colour = new Map(D.colour.map(c => [c.unit, c]));
   const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
@@ -738,24 +750,24 @@ function build() {
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
     for (const m of cG) if (el[m] && el[m].status === 'sheet') u.issues.push({kind:'Not in the cash book', text:t('{m}: electricity marked paid (green) in the Tower C sheet, but no payment is in the cash book.', {m:mLabel(m)})});
     u.smart = (D.smart || {})[u.id] || null;
-    if (u.smart && u.smart !== 'installed' && u.lived) u.issues.push({kind:'Meter', text:t('Smart meter: {s}', {s:t(u.smart)})});
+    if (u.smart && u.smart !== 'installed' && u.lived) u.issues.push({kind:'Smart meter not labelled', text:t('Smart meter: {s}', {s:t(u.smart)})});
     // a first reading from 0 far above a normal month may be a reused meter (Rawezh, 4 Dec 2026). Flag only; the bill is not changed.
     const NORMAL_KWH = {64:165, 98:178, 102:197, 160:288, 201:461};
     for (const b of u.bills) if (b.prev === 0 && b.billable && NORMAL_KWH[u.size] && b.kwh > 2 * NORMAL_KWH[u.size] && u.building === 'C')
-      u.issues.push({kind:'Meter', text:t('{m}: first reading {k} kWh from 0, more than twice a normal month ({n} kWh). Possibly a used meter.', {m:mLabel(b.month), k:fmt(b.kwh), n:NORMAL_KWH[u.size]})});
+      u.issues.push({kind:'Possibly used meter', text:t('{m}: first reading {k} kWh from 0, more than twice a normal month ({n} kWh). Possibly a used meter.', {m:mLabel(b.month), k:fmt(b.kwh), n:NORMAL_KWH[u.size]})});
     if (el.old && el.old.status === 'waived') u.issues.push({kind:'Old electricity debt', text:t('{x} IQD old debt (before June) not charged: {why}', {x:fmt(el.old.exp), why:t(el.old.why)})});
     for (const w of u.writeOffs) u.issues.push({kind:'Small remainder written off', text:t('{x} IQD not collected on receipt {r} ({c}, {d})', {x:fmt(w.writeOff), r:w.receipt || '—', c:t(w.cat), d:w.date || '?'})});
     u.kwh = bills.reduce((a, b) => a + (b.kwh || 0), 0);
     u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal);
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
-    for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
+    for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
     for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
     for (const p of u.doublePaid) u.issues.push({kind:'Paid twice?', text:`${mLabel(p.m)} service fee appears in payments #${p.a} and #${p.b}`, bad:true});
     for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${t.flags}`});
     if (u.tx.some(t => t.inc) && u.sold === 'No') u.issues.push({kind:'Status', text:'Payments recorded but the sales list says not sold'});
     if (u.lived && !u.phone && u.owed > 0) u.issues.push({kind:'Contact', text:'Owes money but has no phone number on file'});
-    if (u.lived && !u.bills.length && u.building === 'B') u.issues.push({kind:'Meter', text:'Lived in but no meter reading on file'});
+    if (u.lived && !u.bills.length && u.building === 'B') u.issues.push({kind:'No meter reading', text:'Lived in but no meter reading on file'});
     if (u.notes) u.notes.split(';').map(x => x.trim()).filter(Boolean).forEach(x => /missing|fixed|future|check/i.test(x) && u.issues.push({kind:'Units sheet', text:x}));
   }
   // month aggregates
@@ -1066,7 +1078,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
@@ -1143,8 +1155,7 @@ function dashboard(v) {
   const fl = {}; for (const u of M.unitList) for (const x of u.issues) { const k = x.kind; fl[k] = fl[k] || {n:0, bad:0, units:new Set()}; fl[k].n++; if (x.bad) fl[k].bad++; fl[k].units.add(u.id); }
   const flags = Object.entries(fl).sort((a, b) => b[1].bad - a[1].bad || b[1].n - a[1].n);
   if (flags.length) v.append(h(`<div class="card flags" style="margin-bottom:14px"><div class="card-head"><h2>⚑ ${t('Flags to check')} <span class="faint">(${flags.reduce((a, x) => a + x[1].n, 0)})</span></h2><a class="btn sm" href="#/issues">${t('Open the Issues page')}</a></div>
-    <div class="flag-chips">${flags.map(([k, x]) => `<a class="flag-chip ${x.bad ? 'bad' : ''}" href="#/units"><b>${x.n}</b> ${esc(t(k))} <span class="small">· ${t('{n} apartments', {n:x.units.size})}</span></a>`).join('')}</div></div>`));
-  $$('.flag-chip', v).forEach(a => a.onclick = () => { S.units.status = 'issues'; });
+    <div class="flag-chips">${(() => { const ow = owingList(); return ow.length ? `<a class="flag-chip bad" href="#/follow"><b>${ow.length}</b> ${t('Owe 2 months or more')} <span class="small">· ${fmtK(ow.reduce((a, x) => a + x.svc + x.el, 0))} IQD</span></a>` : ''; })()}${flags.map(([k, x]) => `<a class="flag-chip ${x.bad ? 'bad' : ''}" href="#/flag/${encodeURIComponent(k)}"><b>${x.units.size}</b> ${esc(t(k))}</a>`).join('')}</div></div>`));
   v.append(h(`<div class="grid kpis">
     <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>
