@@ -202,6 +202,16 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error(r.status + ' ' + await r.text());
   return r.status === 204 ? null : r.json();
 }
+const BACKUP_TABLES = ['entries', 'meter_readings', 'shift_counts', 'shares', 'receipt_numbers'];
+async function fullBackup() {   // raw rows exactly as stored (already encrypted), same format as the nightly backup
+  const tables = {};
+  for (const tb of BACKUP_TABLES) { let all = [], from = 0;
+    for (;;) { const r = await fetch(SYNC.url.replace(/\/+$/, '') + `/rest/v1/${tb}?select=*&order=created_at.asc`.replace('created_at', tb === 'receipt_numbers' ? 'no' : 'created_at'),
+        {headers:{apikey:SYNC.key, Authorization:'Bearer ' + SYNC.key, Range:`${from}-${from + 999}`}});
+      if (!r.ok) throw new Error(tb + ' ' + r.status); const rows = await r.json(); all = all.concat(rows); if (rows.length < 1000) break; from += 1000; }
+    tables[tb] = all; }
+  return {kind:'service-times-backup', v:1, made:new Date().toISOString(), by:ME && ME.name, tables};
+}
 async function encEntry(e) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), clean = {...e}; delete clean._rid;
   const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, EKEY, new TextEncoder().encode(JSON.stringify(clean)));
@@ -1679,6 +1689,17 @@ function settings(v) {
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
   <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
+  if (SYNC && ME && ME.role === 'admin') {   // full backup of everything stored online (Rawezh, 5 Dec 2026)
+    v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Backup')}</h2><p class="muted">${t('A copy of everything saved online is made automatically every night. You can also download one now and keep it on this PC or a USB stick. The file stays encrypted: it can only be read with the site password.')}</p><button class="btn" id="bkBtn" type="button">${t('Download full backup')}</button> <span class="small faint" id="bkMsg"></span></div>`));
+    $('#bkBtn', v).onclick = async () => {
+      const msg = $('#bkMsg', v); msg.textContent = t('Working…');
+      try { const out = await fullBackup(); const n = Object.values(out.tables).reduce((a, x) => a + x.length, 0);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
+        a.download = `service-times-backup-${todayISO()}.json`; document.body.append(a); a.click(); a.remove();
+        msg.textContent = t('{n} records saved.', {n:fmt(n)}); }
+      catch (e) { msg.textContent = t('Could not make the backup. Check the internet and try again.'); console.error(e); }
+    };
+  }
   $('#incEmpty', v).onchange = e => { S.includeEmpty = e.target.checked; store.set('st_incEmpty', S.includeEmpty); build(); updateBadges(); toast(S.includeEmpty ? 'Sold but empty apartments are now charged' : 'Only lived-in apartments are charged'); };
 }
 

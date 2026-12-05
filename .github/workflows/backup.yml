@@ -1,0 +1,27 @@
+# Nightly backup of the online data (Supabase) to the "backups" branch of this repository.
+# Rows are already encrypted in the browser, so the backup can only be read with the site password.
+name: Nightly backup
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 00:30 Iraq time
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the backups branch
+        run: |
+          git fetch origin backups || true
+          if git rev-parse --verify origin/backups >/dev/null 2>&1; then git worktree add bk origin/backups -B backups; else git worktree add --orphan -b backups bk; fi
+      - name: Download everything
+        run: python3 tools/backup.py bk/data
+      - name: Save
+        run: |
+          cd bk
+          git config user.name "backup-bot"; git config user.email "backup-bot@users.noreply.github.com"
+          git add -A data
+          git diff --cached --quiet || git commit -m "Backup $(date -u +%F)"
+          git push origin backups
