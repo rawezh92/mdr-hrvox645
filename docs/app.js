@@ -689,6 +689,10 @@ function build() {
   const tx = D.transactions.concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
+  // a payment given in chat may also have been typed on the site: flag it, never drop either one (Rawezh, 5 Dec 2026)
+  for (const c of D.transactions.filter(x => x.sheet === 'chat' && x.unit && units.has(x.unit)))
+    for (const e of ents) if (e.unit === c.unit && e.cat === c.cat && Math.abs((+e.inc || 0) - (+c.inc || 0)) < 1 && (e.date || '') >= c.date)
+      units.get(c.unit).issues.push({kind:'Possibly entered twice', bad:true, text:t('{c} {x} IQD on {d} was given in chat and also typed on the website. Delete one of them.', {c:t(c.cat), x:fmt(c.inc), d:e.date})});
   const ob = onlineBills();
   for (const b of D.meter.concat(ob.out)) if (units.has(b.unit)) units.get(b.unit).bills.push(b);
   for (const c of ob.clash) if (units.has(c.unit)) units.get(c.unit).issues.push({kind:'Meter reading problem', text:t('{m}: phone reading {a} differs from the meter sheet {b}. The sheet is used.', {m:mLabel(c.month), a:fmt(c.phone), b:fmt(c.sheet)})});

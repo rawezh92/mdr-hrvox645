@@ -7,6 +7,8 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Possibly entered twice":"لەوانەیە دووجار تۆمارکرابێت",
+    "{c} {x} IQD on {d} was given in chat and also typed on the website. Delete one of them.":"{c} {x} دینار لە {d} لە چات نێردرا و لە ماڵپەڕیش تۆمارکرا. یەکێکیان بسڕەوە.",
     "Family members":"ئەندامانی خێزان",
     "list sent in chat":"لیست لە چات نێردرا",
     "Install on this PC":"دامەزراندن لەسەر ئەم کۆمپیوتەرە",
@@ -310,6 +312,8 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Possibly entered twice":"ربما أُدخل مرتين",
+    "{c} {x} IQD on {d} was given in chat and also typed on the website. Delete one of them.":"{c} {x} د.ع في {d} أُرسل في المحادثة وأُدخل في الموقع أيضاً. احذف أحدهما.",
     "Family members":"أفراد العائلة",
     "list sent in chat":"قائمة أُرسلت في المحادثة",
     "Install on this PC":"تثبيت على هذا الحاسوب",
