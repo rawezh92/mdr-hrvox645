@@ -190,11 +190,12 @@ MANUAL = [
     dict(unit='B709', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک سەردار', by='Rawezh', desc='2 entrance smart cards (کاک سەردار)'),
     dict(unit='B809', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='علی ولید', by='Rawezh', desc='2 entrance smart cards (علی ولید)'),
     dict(unit='B704', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='شاهێن', by='Rawezh', desc='2 entrance smart cards (شاهێن)'),
-    dict(unit='B905', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='فایزە', by='Rawezh', desc='2 entrance smart cards (فایزە)'),
-    dict(unit='B702', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لیژان', by='Rawezh', desc='2 entrance smart cards (لیژان)'),
+    dict(unit='B905', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='فاتیمە', by='Rawezh', desc='2 entrance smart cards (فاتیمە)'),
+    dict(unit='B702', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لێزان', by='Rawezh', desc='2 entrance smart cards (لێزان)'),
     dict(unit='B2101', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),
     dict(unit='B202', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='ڕۆژان خان', by='Rawezh', desc='2 entrance smart cards (ڕۆژان خان)'),
     dict(unit='B1502', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هۆشەنگ', by='Rawezh', desc='2 entrance smart cards (هۆشەنگ)'),
+    dict(unit='B1001', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),   # from the second photo, count confirmed by Rawezh
     dict(unit='B1708', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party=None, by='Rawezh', desc='1 entrance smart card'),
 ]
 for i, m in enumerate(MANUAL):
@@ -205,7 +206,7 @@ config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one clie
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
 # family members of the resident (Rawezh, 5 Dec 2026, from the entrance card list); searchable on the site
-config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فایزە'], 'B702': ['لیژان']}
+config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان']}
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
 config['svcWaive'] = {'B1001': dict(date='2026-12-05', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.
