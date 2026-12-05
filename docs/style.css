@@ -373,3 +373,11 @@ body[data-role=viewer] a[data-r=count]{display:none!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .qm-logo{background-image:url(qaiwan-mirador-white.svg)}}
 :root[data-theme=dark] .qm-logo{background-image:url(qaiwan-mirador-white.svg)}
 @media print{.qm-logo{background-image:url(qaiwan-mirador.svg)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* admin panel */
+body:not([data-role=admin]) a[data-r=admin]{display:none!important}
+.adm-kpis{margin-bottom:14px}
+.adm-people{margin-bottom:14px}
+.adm-form{border-top:1px solid var(--line);padding:14px 16px}
+.adm-form h3{margin:0 0 10px;font-size:15px}
+.adm-form .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;margin-bottom:10px}

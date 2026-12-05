@@ -100,16 +100,40 @@ const u8b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s +=
 let EKEY = null;   // key for entries shared online
 let ME = null;     // {name, role}
 let ENV, USERS;
+let SLOTS = {user:{}, reader:{}}, SLOT_ROWS = [], SLOT_STATE = 'off';   // logins added from the Admin page (Supabase login_slots), newest first
+let ADMINK = null;   // the admin's own keys, kept in memory only, to make new logins
+async function loadSlots() {
+  const sy = window.ST_SYNC; if (!sy || !sy.url) return;
+  try {
+    const r = await fetch(sy.url.replace(/\/+$/, '') + '/rest/v1/login_slots?select=id,created_at,kind,name,slot&order=created_at.desc', {headers:{apikey:sy.key, Authorization:'Bearer ' + sy.key}, cache:'no-store'});
+    if (!r.ok) { SLOT_STATE = r.status === 404 ? 'missing' : 'error'; return; }
+    SLOT_ROWS = await r.json(); SLOTS = {user:{}, reader:{}};
+    for (const x of SLOT_ROWS) if (SLOTS[x.kind]) (SLOTS[x.kind][x.name] = SLOTS[x.kind][x.name] || []).push(x.slot);
+    SLOT_STATE = 'ok';
+  } catch { SLOT_STATE = 'error'; }
+}
 async function loadEnv() {
-  if (!ENV) { const [a, b] = await Promise.all([fetch('data.enc.json', {cache:'no-cache'}), fetch('users.json', {cache:'no-cache'})]); ENV = await a.json(); USERS = await b.json(); }
+  if (!ENV) { const [a, b] = await Promise.all([fetch('data.enc.json', {cache:'no-cache'}), fetch('users.json', {cache:'no-cache'}), loadSlots()]); ENV = await a.json(); USERS = await b.json(); }
   return ENV;
 }
-async function unwrap(name, pw) {   // a person's password opens their copy of the keys
-  const slot = USERS[name]; if (!slot) throw Object.assign(new Error('no user'), {name:'OperationError'});
+const userNames = () => [...new Set([...Object.keys(USERS || {}), ...Object.keys(SLOTS.user)])];
+async function unwrapSlot(slot, pw) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   const kek = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:b64(slot.salt), iterations:slot.iter}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
   const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(slot.iv)}, kek, b64(slot.ct));
   return JSON.parse(new TextDecoder().decode(pt));
+}
+async function unwrap(name, pw) {   // a person's password opens their copy of the keys; a newer password set by the admin is tried first
+  const slots = [...(SLOTS.user[name] || []), USERS[name]].filter(Boolean), err = Object.assign(new Error('no user'), {name:'OperationError'});
+  for (const slot of slots) { try { const k = await unwrapSlot(slot, pw); if (k && k.mk && k.name === name) return k; } catch (e) { if (!e || e.name !== 'OperationError') throw e; } }
+  throw err;
+}
+async function makeSlot(secret, body, iter) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveKey']);
+  const kek = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt, iterations:iter}, base, {name:'AES-GCM', length:256}, false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, kek, new TextEncoder().encode(JSON.stringify(body)));
+  return {salt:u8b64(salt), iter, iv:u8b64(iv), ct:u8b64(new Uint8Array(ct))};
 }
 async function open(k, remember) {
   const env = await loadEnv();
@@ -117,18 +141,19 @@ async function open(k, remember) {
   const data = await decrypt(env, mk);
   EKEY = await crypto.subtle.importKey('raw', b64(k.ek), 'AES-GCM', false, ['encrypt','decrypt']);
   ME = {name:k.name, role:k.role || 'staff'};
+  ADMINK = ME.role === 'admin' ? {mk:k.mk, ek:k.ek} : null;
   if (remember) store.set('st_key', k);
   const pref = store.get('st_lang_' + ME.name) || k.lang; if (pref && pref !== LANG) setLang(pref, false);
   start(data);
 }
 async function tryRemembered() {
   const k = store.get('st_key'); if (!k || !k.mk) return false;
-  try { await loadEnv(); if (!USERS[k.name]) throw 0; await open(k, false); return true; } catch { store.del('st_key'); return false; }
+  try { await loadEnv(); if (!userNames().includes(k.name)) throw 0; await open(k, false); return true; } catch { store.del('st_key'); return false; }
 }
 async function fillNames() {
   try { await loadEnv(); } catch { return; }
   const sel = $('#who'); const last = store.get('st_last_user');
-  sel.innerHTML = Object.keys(USERS).map(n => `<option ${n === last ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  sel.innerHTML = userNames().map(n => `<option ${n === last ? 'selected' : ''}>${esc(n)}</option>`).join('');
 }
 $('#lockForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -688,6 +713,99 @@ function activityView(v) {
   v.append(h(`<p class="note small">${t('Entries already moved into the cash book are not shown here; they are in the Cash book page.')}</p>`));
 }
 
+/* ---------------- admin panel (Rawezh, 5 Dec 2026): people and logins, system status, prices, special cases, backups ----------------
+   Logins added here are stored online (login_slots) locked with the new password, so they work on every device at once.
+   Everything is per client (config.client) so more buildings can be added later. */
+function adminView(v) {
+  if (!ME || ME.role !== 'admin') { v.append(h(`<p class="muted">${t('Only admins can open this page.')}</p>`)); return; }
+  if (COUNT_STATE === 'off') loadCounts().then(() => { if (location.hash.startsWith('#/admin')) render(); });
+  const c = D.config, cl = c.client || {name:'Qaiwan Mirador'};
+  const acts = activityList(), lastBy = n => (acts.find(e => e.by === n || (e.by || '').startsWith(n + ' (')) || {}).at;
+  const ago = a => { if (!a) return '—'; const d = String(a).slice(0, 10), td = todayISO(); return d === td ? t('Today') + (String(a).length > 10 ? ' ' + new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit'}) : '') : d; };
+  const pending = READINGS.filter(r => r.status === 'pending').length, open = entries().length, lastCount = COUNTS[COUNTS.length - 1];
+  const ver = ((document.querySelector('script[src^="app.js"]') || {}).getAttribute ? document.querySelector('script[src^="app.js"]').getAttribute('src').split('v=')[1] : '') || '—';
+  v.append(h(`<div class="head"><div><h1>${t('Admin')}</h1><p>${t('People and logins, system status, prices, special cases and backups.')} <span class="pill">${esc(cl.name)}</span></p></div></div>`));
+  // status
+  const online = String(SYNC_STATE).startsWith('ok');
+  v.append(h(`<div class="grid kpis cols-4 adm-kpis">
+    <div class="card kpi"><div class="label">${t('Online store')}</div><div class="value" style="font-size:20px;color:${online ? 'var(--good-text)' : 'var(--bad-text)'}">${online ? t('Connected') : t('Not connected')}</div><div class="sub">${t('Data built {d}', {d:esc(String(c.built || '').slice(0, 16).replace('T', ' '))})}</div></div>
+    <div class="card kpi"><div class="label">${t('Not in the cash book yet')}</div><div class="value">${fmt(open)}</div><div class="sub">${t('entries typed on the website')}</div></div>
+    <div class="card kpi"><div class="label">${t('Meter readings waiting')}</div><div class="value" style="${pending ? 'color:var(--warn-text)' : ''}">${fmt(pending)}</div><div class="sub"><a href="#/readings">${t('Meter readings')} →</a></div></div>
+    <div class="card kpi"><div class="label">${t('Last cash count')}</div><div class="value" style="font-size:20px">${lastCount ? esc(ago(lastCount.at)) : '—'}</div><div class="sub">${lastCount ? esc(lastCount.by || '') + (lastCount.diff ? ' · ' + (lastCount.diff > 0 ? t('Over by {x} IQD', {x:fmt(lastCount.diff)}) : t('Short by {x} IQD', {x:fmt(-lastCount.diff)})) : '') : ''}</div></div>
+  </div>`));
+  // people
+  const web = userNames().map(n => ({n, kind:'user', online:!!SLOTS.user[n], file:!!(USERS || {})[n]}));
+  const readers = [...new Set([...(D.config.readers || []), ...Object.keys(SLOTS.reader)])].map(n => ({n, kind:'reader', online:!!SLOTS.reader[n]}));
+  const row = p => `<tr><td><b>${esc(p.n)}</b>${p.n === ME.name ? ' <span class="faint small">(' + t('you') + ')</span>' : ''}</td><td>${t(p.kind === 'user' ? 'Website' : 'Meter reader (phone)')}</td>
+    <td class="small">${p.online ? t('Changed on this page') : t('Set up by Claude')}</td><td class="small">${esc(ago(lastBy(p.n)))}</td>
+    <td class="n"><button class="btn sm" type="button" data-set="${esc(p.kind)}|${esc(p.n)}">${t(p.kind === 'user' ? 'New password' : 'New PIN')}</button></td></tr>`;
+  v.append(h(`<div class="card flush adm-people"><div class="card-head" style="padding:14px 16px 0"><h2>${t('People and logins')}</h2><div class="toolbar"><button class="btn sm primary" type="button" id="admAdd">${t('Add a person')}</button></div></div>
+    ${SLOT_STATE === 'missing' ? `<p class="msg warn" style="margin:10px 16px">${t('To change passwords from here, run supabase/admin.sql once in Supabase (SQL Editor). Until then, ask Claude.')}</p>` : ''}
+    <div class="tbl-wrap"><table><thead><tr><th>${t('Name')}</th><th>${t('Login')}</th><th>${t('Set up')}</th><th>${t('Last activity')}</th><th></th></tr></thead><tbody>${web.concat(readers).map(row).join('')}</tbody></table></div>
+    <div id="admForm"></div>
+    <p class="note small" style="margin:0 16px 14px">${t('A new password works on every device straight away. The old one keeps working too, so to lock someone out completely, ask Claude to change the site keys. Give passwords in person, never by message.')}</p></div>`));
+  const form = (kind, name) => {
+    const box = $('#admForm', v), isU = kind === 'user';
+    box.innerHTML = `<form class="adm-form" autocomplete="off"><h3>${esc(name ? t(isU ? 'New password for {n}' : 'New PIN for {n}', {n:name}) : t('Add a person'))}</h3><div class="form-grid">
+      ${name ? '' : `<div class="field"><label>${t('Login')}</label><select id="aKind"><option value="user" ${isU ? 'selected' : ''}>${t('Website')}</option><option value="reader" ${isU ? '' : 'selected'}>${t('Meter reader (phone)')}</option></select></div>
+      <div class="field"><label>${t('Name')}</label><input id="aName" maxlength="40" required></div>`}
+      <div class="field" id="aRoleF" ${isU ? '' : 'hidden'}><label>${t('Role')}</label><select id="aRole"><option value="staff">${t('Staff: enter payments')}</option><option value="viewer">${t('Viewer: look only')}</option><option value="admin">${t('Admin: everything')}</option></select></div>
+      <div class="field"><label>${t('Language')}</label><select id="aLang"><option value="ckb">کوردی</option><option value="ar">العربية</option><option value="en">English</option></select></div>
+      <div class="field"><label id="aPwL">${t(isU ? 'New password (8 or more characters)' : 'New PIN (6 digits)')}</label><input id="aPw" type="password" ${isU ? 'minlength="8"' : 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"'} required></div>
+      <div class="field"><label>${t('Type it again')}</label><input id="aPw2" type="password" required></div>
+      </div><div class="toolbar"><button class="btn primary" type="submit">${t('Save')}</button><button class="btn" type="button" id="aCancel">${t('Cancel')}</button><span class="small faint" id="aMsg"></span></div></form>`;
+    const f = $('form', box), kindNow = () => name ? kind : $('#aKind', f).value;
+    if (!name) $('#aKind', f).onchange = () => form($('#aKind', f).value, null);
+    $('#aCancel', f).onclick = () => { box.innerHTML = ''; };
+    f.onsubmit = async e => {
+      e.preventDefault(); const k = kindNow(), nm = name || $('#aName', f).value.trim(), pw = $('#aPw', f).value, msg = $('#aMsg', f);
+      if (!nm) return; if (pw !== $('#aPw2', f).value) { msg.textContent = t('The two do not match.'); return; }
+      if (k === 'user' && pw.length < 8) { msg.textContent = t('Use 8 or more characters.'); return; }
+      if (k === 'reader' && !/^\d{6}$/.test(pw)) { msg.textContent = t('The PIN must be 6 digits.'); return; }
+      if (k === 'reader' && !D.readerKey) { msg.textContent = t('Meter key missing. Ask Claude.'); return; }
+      msg.textContent = t('Working…');
+      try {
+        const body = k === 'user' ? {mk:ADMINK.mk, ek:ADMINK.ek, role:$('#aRole', f).value, name:nm, lang:$('#aLang', f).value} : {rk:D.readerKey, role:'reader', name:nm, lang:$('#aLang', f).value};
+        const slot = await makeSlot(pw, body, k === 'user' ? 310000 : 600000);
+        await api('POST', 'login_slots', {kind:k, name:nm, slot, client:cl.id || 'qaiwan-mirador'});
+        await loadSlots(); toast(t('Saved. {n} can log in with the new {w} now.', {n:nm, w:t(k === 'user' ? 'password' : 'PIN')})); render();
+      } catch (err) { console.error(err); msg.textContent = SLOT_STATE === 'missing' || /404|PGRST/.test(String(err)) ? t('To change passwords from here, run supabase/admin.sql once in Supabase (SQL Editor). Until then, ask Claude.') : t('Could not save. Check the internet and try again.'); }
+    };
+    (name ? $('#aPw', f) : $('#aName', f)).focus();
+  };
+  $('#admAdd', v).onclick = () => form('user', null);
+  $$('[data-set]', v).forEach(b => b.onclick = () => { const [k, n] = b.dataset.set.split('|'); form(k, n); });
+  // special cases
+  const sc = [];
+  for (const [u, x] of Object.entries(c.oldDebtOverride || {})) sc.push([u, t('Old debt cut to {x} IQD', {x:fmt(x)})]);
+  for (const [u, x] of Object.entries(c.elecCredit || {})) sc.push([u, t('{x} IQD moved from service fee to electricity', {x:fmt(x.amount)}) + (x.agreed ? ' · ' + t('agreed balance {b} IQD', {b:fmt(x.target)}) : '')]);
+  for (const [u, x] of Object.entries(c.svcWaive || {})) sc.push([u, t('Charged only from {m}', {m:mLabel(x.before)})]);
+  for (const [u, x] of Object.entries(OLD_WAIVED)) sc.push([u, t('Old debt not charged')]);
+  for (const u of M.unitList.filter(u => u.vip)) sc.push([u.id, t('No charge (VIP / owner)')]);
+  for (const [u, x] of Object.entries(c.family || {})) sc.push([u, t('Family members') + ': ' + x.map(esc).join('، ')]);
+  const chat = D.transactions.filter(x => x.sheet === 'chat');
+  v.append(h(`<div class="grid cols-2"><div class="card flush"><h2 style="padding:14px 16px 0">${t('Special cases')}</h2><div class="tbl-wrap"><table><tbody>${sc.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})).map(([u, x]) => `<tr><td><a href="#/unit/${esc(u)}"><b>${esc(u)}</b></a></td><td>${x}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note small" style="margin:8px 16px 14px">${t('{n} payments given in chat are waiting to be copied into the cash book.', {n:chat.length})} <a href="#/activity">${t('Activity')} →</a></p></div>
+    <div class="card flush"><h2 style="padding:14px 16px 0">${t('Price list')}</h2><div class="tbl-wrap"><table><tbody>${Object.values(PRICES).filter(x => x.hist).map(x => `<tr><td>${esc(t(x.label))}</td><td class="n">${fmt(x.hist[x.hist.length - 1][1])}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note small" style="margin:8px 16px 14px">${t('To change a price or add a special case, tell Claude. Every change is dated and shows on the Activity page.')}</p></div></div>`));
+  // backup
+  BACKUP_CARD(v);
+  v.append(h(`<p class="faint small" style="margin-top:14px">${t('Version {v}', {v:esc(ver)})} · ${t('Client')}: ${esc(cl.name)}</p>`));
+}
+function BACKUP_CARD(v) {
+  if (SYNC && ME && ME.role === 'admin') {   // full backup of everything stored online (Rawezh, 5 Dec 2026)
+    v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Backup')}</h2><p class="muted">${t('A copy of everything saved online is made automatically every night. You can also download one now and keep it on this PC or a USB stick. The file stays encrypted: it can only be read with the site password.')}</p><button class="btn" id="bkBtn" type="button">${t('Download full backup')}</button> <span class="small faint" id="bkMsg"></span></div>`));
+    $('#bkBtn', v).onclick = async () => {
+      const msg = $('#bkMsg', v); msg.textContent = t('Working…');
+      try { const out = await fullBackup(); const n = Object.values(out.tables).reduce((a, x) => a + x.length, 0);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
+        a.download = `service-times-backup-${todayISO()}.json`; document.body.append(a); a.click(); a.remove();
+        msg.textContent = t('{n} records saved.', {n:fmt(n)}); }
+      catch (e) { msg.textContent = t('Could not make the backup. Check the internet and try again.'); console.error(e); }
+    };
+  }
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -1168,7 +1286,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, admin:adminView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
@@ -1689,17 +1807,6 @@ function settings(v) {
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
   <div class="card" style="margin-top:14px"><h2>Data</h2><p class="muted" style="margin:0">Built ${esc(c.built)} from <b>${esc(c.source)}</b>: ${D.units.length} apartments, ${D.transactions.length} cash-book lines, ${D.meter.length} meter readings, ${D.stickers.length} car stickers.</p></div>`));
-  if (SYNC && ME && ME.role === 'admin') {   // full backup of everything stored online (Rawezh, 5 Dec 2026)
-    v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Backup')}</h2><p class="muted">${t('A copy of everything saved online is made automatically every night. You can also download one now and keep it on this PC or a USB stick. The file stays encrypted: it can only be read with the site password.')}</p><button class="btn" id="bkBtn" type="button">${t('Download full backup')}</button> <span class="small faint" id="bkMsg"></span></div>`));
-    $('#bkBtn', v).onclick = async () => {
-      const msg = $('#bkMsg', v); msg.textContent = t('Working…');
-      try { const out = await fullBackup(); const n = Object.values(out.tables).reduce((a, x) => a + x.length, 0);
-        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
-        a.download = `service-times-backup-${todayISO()}.json`; document.body.append(a); a.click(); a.remove();
-        msg.textContent = t('{n} records saved.', {n:fmt(n)}); }
-      catch (e) { msg.textContent = t('Could not make the backup. Check the internet and try again.'); console.error(e); }
-    };
-  }
   $('#incEmpty', v).onchange = e => { S.includeEmpty = e.target.checked; store.set('st_incEmpty', S.includeEmpty); build(); updateBadges(); toast(S.includeEmpty ? 'Sold but empty apartments are now charged' : 'Only lived-in apartments are charged'); };
 }
 

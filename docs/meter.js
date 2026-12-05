@@ -154,7 +154,11 @@ async function login() {
   $('#outBtn').hidden = true; $('#sub').textContent = 'Service Times';
   let readers;
   try { readers = await (await fetch('readers.json', {cache:'no-cache'})).json(); } catch { V().innerHTML = `<p class="msg bad">${t('net')}</p>`; return; }
-  const names = Object.keys(readers);
+  const online = {};   // PINs set on the website's Admin page, newest first
+  if (SYNC) try { const r = await fetch(SYNC.url + '/rest/v1/login_slots?select=name,slot&kind=eq.reader&order=created_at.desc', {headers:{apikey:SYNC.key, Authorization:'Bearer ' + SYNC.key}, cache:'no-store'});
+    if (r.ok) for (const x of await r.json()) (online[x.name] = online[x.name] || []).push(x.slot); } catch {}
+  const names = [...new Set([...Object.keys(readers), ...Object.keys(online)])];
+  const tryAll = async (who, pin) => { let last; for (const sl of [...(online[who] || []), readers[who]].filter(Boolean)) { try { const k = await unwrap(sl, pin); if (k && k.rk && k.name === who) return k; } catch (e) { last = e; if (!e || e.name !== 'OperationError') throw e; } } throw last || Object.assign(new Error('no'), {name:'OperationError'}); };
   let who = store.get('mr_last', names[0]), pin = '';
   const draw = () => {
     V().innerHTML = `<section class="login">
@@ -171,7 +175,7 @@ async function login() {
       draw();
       if (pin.length === 6) {
         $('#lmsg').textContent = t('opening'); $('#lmsg').className = 'msg';
-        try { const k = await unwrap(readers[who], pin); store.set('mr_last', who); store.set('mr_key', k); if (!store.get('mr_lang_set', false) && k.lang) { LANG = k.lang; store.set('mr_lang', LANG); setDir(); } await start(k); }
+        try { const k = await tryAll(who, pin); store.set('mr_last', who); store.set('mr_key', k); if (!store.get('mr_lang_set', false) && k.lang) { LANG = k.lang; store.set('mr_lang', LANG); setDir(); } await start(k); }
         catch (err) { console.error(err); pin = ''; draw(); $('#lmsg').textContent = t(err && err.name === 'OperationError' ? 'wrong' : 'net'); if (navigator.vibrate) navigator.vibrate(200); }
       }
     });

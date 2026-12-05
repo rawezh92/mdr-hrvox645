@@ -191,6 +191,9 @@ for i, m in enumerate(MANUAL):
     tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
         dir='In', exp=0, allMonths=False, **{'flags': 'recorded from chat, not yet in the cash book', **m}))
 config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
+config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
+try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
+except Exception: config['readers'] = []
 # family members of the resident (Rawezh, 5 Dec 2026, from the entrance card list); searchable on the site
 config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)']}
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
