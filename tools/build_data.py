@@ -167,36 +167,36 @@ if os.path.exists(SM):
 MANUAL = [
     # B1107, 5 Dec 2026: paid $100 = 167,000 IQD (rate 1,670). Covers Oct+Nov service fee and the old debt, which the team cut from 60,000 to 30,000.
     # The 200 short is written off (1,000 rule). Aug+Sep fees were already paid. Approved by Rawezh in chat.
-    dict(unit='B1107', date='2026-12-05', cat='Service fee', inc=137200, months=['2026-10', '2026-11'], desc='$100 (167,000 IQD) part 1: service fee Oct + Nov'),
-    dict(unit='B1107', date='2026-12-05', cat='Electricity', inc=29800, months=['old'], writeOff=200, desc='$100 (167,000 IQD) part 2: old debt before June (cut to 30,000)'),
+    dict(unit='B1107', date='2026-12-05', at='2026-12-05T13:50:00+03:00', cat='Service fee', inc=137200, months=['2026-10', '2026-11'], desc='$100 (167,000 IQD) part 1: service fee Oct + Nov'),
+    dict(unit='B1107', date='2026-12-05', at='2026-12-05T13:50:00+03:00', cat='Electricity', inc=29800, months=['old'], writeOff=200, desc='$100 (167,000 IQD) part 2: old debt before June (cut to 30,000)'),
     # B1001, 5 Dec 2026: receive date March, but the resident proved they moved in only 2 months ago. The team forgave everything before
     # October. Paid 201,000 for Oct (25% off, 86,250) + Nov (115,000) = 201,250 -> 250 written off; 16,500 for Oct + Nov electricity
     # (11,153 + 5,443 = 16,596) -> 96 written off (1,000 rule). Approved by Rawezh in chat.
-    dict(unit='B1001', date='2026-12-05', cat='Service fee', inc=201000, months=['2026-10', '2026-11'], writeOff=250, desc='Service fee Oct + Nov (earlier months forgiven)'),
-    dict(unit='B1001', date='2026-12-05', cat='Electricity', inc=16500, months=['2026-10', '2026-11'], writeOff=96, desc='Electricity Oct + Nov'),
+    dict(unit='B1001', date='2026-12-05', at='2026-12-05T14:27:00+03:00', cat='Service fee', inc=201000, months=['2026-10', '2026-11'], writeOff=250, desc='Service fee Oct + Nov (earlier months forgiven)'),
+    dict(unit='B1001', date='2026-12-05', at='2026-12-05T14:27:00+03:00', cat='Electricity', inc=16500, months=['2026-10', '2026-11'], writeOff=96, desc='Electricity Oct + Nov'),
     # Entrance smart cards entered by Rawezh (handwritten list on Qandil's sheet, sent by Rawezh, 5 Dec 2026), 3,000 each. Names on the list that differ
     # from the site's resident were confirmed by Rawezh as family members (see config['family']).
-    dict(unit='B401', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='د. مهدی', by='Rawezh', desc='2 entrance smart cards (د. مهدی)'),
-    dict(unit='B1107', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='سیڤان', by='Rawezh', desc='2 entrance smart cards (سیڤان)'),
-    dict(unit='B906', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='ئیسراء', by='Rawezh', desc='1 entrance smart card (ئیسراء)'),
-    dict(unit='B1109', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هیام', by='Rawezh', desc='2 entrance smart cards (هیام)'),
-    dict(unit='B204', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لەندی', by='Rawezh', desc='2 entrance smart cards (لەندی)'),
-    dict(unit='B1207', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک میران', by='Rawezh', desc='2 entrance smart cards (کاک میران)'),
-    dict(unit='B2102', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک فاتح', by='Rawezh', desc='2 entrance smart cards (کاک فاتح)'),
-    dict(unit='B1603', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='پەخشان', by='Rawezh', desc='2 entrance smart cards (پەخشان)'),
-    dict(unit='B1704', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='یادگار', by='Rawezh', desc='2 entrance smart cards (یادگار)'),
-    dict(unit='B1007', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='محمد', by='Rawezh', desc='2 entrance smart cards (محمد)'),
+    dict(unit='B401', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='د. مهدی', by='Rawezh', desc='2 entrance smart cards (د. مهدی)'),
+    dict(unit='B1107', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='سیڤان', by='Rawezh', desc='2 entrance smart cards (سیڤان)'),
+    dict(unit='B906', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='ئیسراء', by='Rawezh', desc='1 entrance smart card (ئیسراء)'),
+    dict(unit='B1109', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هیام', by='Rawezh', desc='2 entrance smart cards (هیام)'),
+    dict(unit='B204', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لەندی', by='Rawezh', desc='2 entrance smart cards (لەندی)'),
+    dict(unit='B1207', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک میران', by='Rawezh', desc='2 entrance smart cards (کاک میران)'),
+    dict(unit='B2102', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک فاتح', by='Rawezh', desc='2 entrance smart cards (کاک فاتح)'),
+    dict(unit='B1603', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='پەخشان', by='Rawezh', desc='2 entrance smart cards (پەخشان)'),
+    dict(unit='B1704', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='یادگار', by='Rawezh', desc='2 entrance smart cards (یادگار)'),
+    dict(unit='B1007', date='2026-12-05', at='2026-12-05T15:40:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='محمد', by='Rawezh', desc='2 entrance smart cards (محمد)'),
     # Second entrance card sheet, entered by Rawezh (photo sent 5 Dec 2026), 3,000 each. C306 crossed out on the sheet: not recorded.
-    dict(unit='B709', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک سەردار', by='Rawezh', desc='2 entrance smart cards (کاک سەردار)'),
-    dict(unit='B809', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='علی ولید', by='Rawezh', desc='2 entrance smart cards (علی ولید)'),
-    dict(unit='B704', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='شاهێن', by='Rawezh', desc='2 entrance smart cards (شاهێن)'),
-    dict(unit='B905', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='فاتیمە', by='Rawezh', desc='2 entrance smart cards (فاتیمە)'),
-    dict(unit='B702', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لێزان', by='Rawezh', desc='2 entrance smart cards (لێزان)'),
-    dict(unit='B2101', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),
-    dict(unit='B202', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='ڕۆژان خان', by='Rawezh', desc='2 entrance smart cards (ڕۆژان خان)'),
-    dict(unit='B1502', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هۆشەنگ', by='Rawezh', desc='2 entrance smart cards (هۆشەنگ)'),
-    dict(unit='B1001', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),   # from the second photo, count confirmed by Rawezh
-    dict(unit='B1708', date='2026-12-05', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party=None, by='Rawezh', desc='1 entrance smart card'),
+    dict(unit='B709', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک سەردار', by='Rawezh', desc='2 entrance smart cards (کاک سەردار)'),
+    dict(unit='B809', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='علی ولید', by='Rawezh', desc='2 entrance smart cards (علی ولید)'),
+    dict(unit='B704', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='شاهێن', by='Rawezh', desc='2 entrance smart cards (شاهێن)'),
+    dict(unit='B905', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='فاتیمە', by='Rawezh', desc='2 entrance smart cards (فاتیمە)'),
+    dict(unit='B702', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='لێزان', by='Rawezh', desc='2 entrance smart cards (لێزان)'),
+    dict(unit='B2101', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),
+    dict(unit='B202', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='ڕۆژان خان', by='Rawezh', desc='2 entrance smart cards (ڕۆژان خان)'),
+    dict(unit='B1502', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هۆشەنگ', by='Rawezh', desc='2 entrance smart cards (هۆشەنگ)'),
+    dict(unit='B1001', date='2026-12-05', at='2026-12-05T17:03:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),   # from the second photo, count confirmed by Rawezh
+    dict(unit='B1708', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party=None, by='Rawezh', desc='1 entrance smart card'),
 ]
 for i, m in enumerate(MANUAL):
     tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
@@ -208,10 +208,10 @@ except Exception: config['readers'] = []
 # family members of the resident (Rawezh, 5 Dec 2026, from the entrance card list); searchable on the site
 config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان']}
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
-config['svcWaive'] = {'B1001': dict(date='2026-12-05', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
+config['svcWaive'] = {'B1001': dict(date='2026-12-05', at='2026-12-05T14:27:00+03:00', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.
 # Rawezh expects 365,000 left; the site shows the gap as a flag and does not add any charge to close it.
-config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', fromMonths=['2026-08', '2026-09'], target=365000, agreed=True,   # Rawezh, 5 Dec 2026: "record it", charge the 6,860 gap
+config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', at='2026-12-05T13:58:00+03:00', agreedAt='2026-12-05T14:01:00+03:00', fromMonths=['2026-08', '2026-09'], target=365000, agreed=True,   # Rawezh, 5 Dec 2026: "record it", charge the 6,860 gap
    
     why='Aug + Sep service fees were charged by mistake; the 98,000 paid for them is moved to electricity')}
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,

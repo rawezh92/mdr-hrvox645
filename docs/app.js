@@ -42,7 +42,9 @@ function applyLang() {
 }
 const addM = (k, n) => { let y = +k.slice(0,4), m = +k.slice(5,7) - 1 + n; y += Math.floor(m/12); m = ((m%12)+12)%12; return `${y}-${String(m+1).padStart(2,'0')}`; };
 const mRange = (a, b) => { const o = []; for (let k = a; k <= b; k = addM(k, 1)) o.push(k); return o; };
-const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const TZ = 'Asia/Baghdad';   // all times on the site are Baghdad / Erbil time, whatever the computer is set to (Rawezh, 5 Dec 2026)
+const iqDay = d => new Date(new Date(d).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+const todayISO = () => iqDay(Date.now());
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -354,7 +356,7 @@ function readingsView(v) {
     return `<div class="card rd" data-id="${r._id}">
       <div class="rd-photo" ${r.photo ? `data-ph="${esc(r.photo.path)}"` : ''}>${r.photo ? '<span class="faint">…</span>' : `<span class="faint">📷 ${t('No photo')}</span>`}</div>
       <div class="rd-body">
-        <div class="rd-top"><a href="#/unit/${r.unit}"><b>${r.unit}</b></a> <span class="pill">${esc(mLabel(r.month))}</span> <span class="faint small">${esc(r.by || '')} · ${esc(new Date(r.at || r.created).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short'}))}</span></div>
+        <div class="rd-top"><a href="#/unit/${r.unit}"><b>${r.unit}</b></a> <span class="pill">${esc(mLabel(r.month))}</span> <span class="faint small">${esc(r.by || '')} · ${esc(new Date(r.at || r.created).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short', timeZone:TZ}))}</span></div>
         <div class="rd-nums"><div><span>${t('Previous')}</span><b>${fmt(prev)}</b><small>${p ? esc(mLabel(p.month)) : t('none on file')}</small></div><div><span>${t('New')}</span><b>${(+r.cur).toLocaleString('en-US', {maximumFractionDigits:1})}</b></div><div><span>kWh</span><b class="${kwh < 0 ? 'neg' : ''}">${kwh == null ? '—' : kwh.toLocaleString('en-US', {maximumFractionDigits:1})}</b></div><div><span>${t('Bill')}</span><b>${kwh != null && kwh >= 0 ? fmt(billOf(kwh)) : '—'}</b><small>IQD</small></div></div>
         ${fl.length ? `<div class="rd-flags">${fl.map(k => `<span class="pill ${k === 'lower' ? 'bad' : 'warn'}">${t(RD_FLAGS[k])}${k === 'high' || k === 'low' ? '' : ''}</span>`).join(' ')}</div>` : ''}
         ${old && r.status === 'pending' ? `<p class="small warn-text">${t('A newer reading was sent for this apartment and month.')}</p>` : ''}
@@ -419,7 +421,7 @@ function countView(v) {
   if (COUNT_STATE === 'offline') v.append(h(`<p class="msg bad">${t('Could not reach the online store. Showing what was loaded before.')}</p>`));
   const last = COUNTS[COUNTS.length - 1] || null;
   const sh = shiftSince(last && last.at), start = last ? (last.keep || 0) : null, expected = last ? start + sh.cin - sh.cout : null;
-  const tm = x => esc(new Date(x).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short'}));
+  const tm = x => esc(new Date(x).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short', timeZone:TZ}));
   v.append(h(`<div class="grid cols-2 cc">
     <div class="card"><h2>${t('Since the last count')}</h2>
       ${last ? `<p class="muted small">${t('Last count: {t} by {name}', {t:tm(last.at), name:esc(last.by || '')})}</p>` : `<p class="msg">${t('This is the first count. It sets the starting amount; the next count will be compared with it.')}</p>`}
@@ -677,16 +679,16 @@ function activityList() {
       html:`${ua(e.unit)} ${esc(t(e.cat))} · <b>${fmt(amt)}</b> IQD${e.receipt ? ' · ' + esc(e.receipt) : ''}${e.writeOff ? ' · ' + t('{x} written off', {x:fmt(e.writeOff)}) : ''}${e.desc && e.desc !== e.cat ? ' · ' + descCell(e.desc) : ''}`});
   }
   for (const x of D.transactions.filter(x => x.sheet === 'chat'))
-    ev.push({at:x.date + 'T12:00', by:x.by ? x.by + ' (' + t('list sent in chat') + ')' : t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
+    ev.push({at:x.at || x.date, by:x.by ? x.by + ' (' + t('list sent in chat') + ')' : t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
   for (const [u, amt] of Object.entries(D.config.oldDebtOverride || {})) {
-    const d = (D.transactions.find(x => x.sheet === 'chat' && x.unit === u) || {}).date;
+    const c0 = D.transactions.find(x => x.sheet === 'chat' && x.unit === u) || {}, d = c0.at || c0.date;
     const od = (D.oldDebt || []).find(x => x.unit === u);
-    if (d) ev.push({at:d + 'T11:59', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
+    if (d) ev.push({at:d, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
   }
   for (const [u, sw] of Object.entries(D.config.svcWaive || {}))
-    ev.push({at:sw.date + 'T11:58', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
+    ev.push({at:sw.at || sw.date, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
   for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
-    ev.push({at:ec.date + 'T12:01', by:t('Rawezh (in chat)'), ic:'⇄', cls:'cut', html:`${ua(u)} ${t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})}`});
+    ev.push({at:ec.at || ec.date, by:t('Rawezh (in chat)'), ic:'⇄', cls:'cut', html:`${ua(u)} ${t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})}`});
   for (const r of READINGS) {
     ev.push({at:r.at || r.created, by:r.by, ic:'⚡', cls:'meter', html:`${ua(r.orig ? r.orig.unit : r.unit)} ${t('Meter reading sent')}: ${(+(r.orig || r).cur).toLocaleString('en-US')} (${esc(mLabel((r.orig || r).month))})${(r.orig || r).photo ? ' 📷' : ''}`});
     if (r.review && r.review.at) ev.push({at:r.review.at, by:r.review.by, ic:r.status === 'approved' ? '✓' : '✕', cls:r.status === 'approved' ? 'in' : 'out',
@@ -694,7 +696,8 @@ function activityList() {
   }
   for (const c of COUNTS) ev.push({at:c.at, by:c.by, ic:'💵', cls:c.diff ? 'out' : 'in',
     html:`${t('Cash count')}: <b>${fmt(c.counted)}</b> IQD${c.diff == null ? '' : c.diff === 0 ? ' · ' + t('Matches') : ' · ' + (c.diff > 0 ? t('Over by {x} IQD', {x:fmt(c.diff)}) : t('Short by {x} IQD', {x:fmt(-c.diff)}))}${c.out ? ' · ' + t('{x} handed over', {x:fmt(c.out)}) : ''}${c.note ? ' · ' + esc(c.note) : ''}`});
-  return ev.filter(e => e.at).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const ts = x => Date.parse(String(x).length > 10 ? x : x + 'T00:00:00+03:00') || 0;   // compare real moments, whatever format each time is in
+  return ev.filter(e => e.at).sort((a, b) => ts(b.at) - ts(a.at));
 }
 function activityView(v) {
   if (COUNT_STATE === 'off') loadCounts().then(() => { if (location.hash.startsWith('#/activity')) render(); });
@@ -704,10 +707,10 @@ function activityView(v) {
   v.append(h(`<div class="head"><div><h1>Activity</h1><p>${t('Everything done on the website, newest first: payments entered, debt changes, meter readings and approvals, and cash counts. Use it for shift handover and to trace mistakes.')}</p></div><div class="toolbar" id="tb"></div></div>`));
   if (people.length > 1) $('#tb', v).append(seg([['all', t('Everyone')], ...people.map(p => [p, p])], A.who, x => { A.who = x; render(); }));
   if (!list.length) { v.append(h(`<p class="muted">${t('Nothing yet.')}</p>`)); return; }
-  const days = new Map(); for (const e of list) { const d = String(e.at).length > 10 ? new Date(new Date(e.at).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : String(e.at).slice(0, 10); if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
-  const dayName = d => { const today = todayISO(), y = new Date(Date.now() - 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const days = new Map(); for (const e of list) { const d = String(e.at).length > 10 ? iqDay(e.at) : String(e.at).slice(0, 10); if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
+  const dayName = d => { const today = todayISO(), y = iqDay(Date.now() - 864e5);
     return d === today ? t('Today') : d === y ? t('Yesterday') : new Date(d + 'T12:00').toLocaleDateString(LANG === 'en' ? 'en-GB' : LANG === 'ckb' ? 'ckb-IQ' : 'ar-IQ', {weekday:'long', day:'numeric', month:'long'}); };
-  const tm = a => String(a).length > 10 ? new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit'}) : '';
+  const tm = a => String(a).length > 10 ? new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit', timeZone:TZ}) : '';
   for (const [d, es] of [...days].slice(0, 60))
     v.append(h(`<div class="card act-day"><h2>${esc(dayName(d))} <span class="faint small">${esc(d)} · ${es.length}</span></h2><ul class="act">${es.map(e => `<li class="${e.cls}"><span class="act-ic">${e.ic}</span><span class="act-t">${tm(e.at)}</span><span class="act-b">${e.html}</span><span class="act-by">${esc(e.by || '—')}</span></li>`).join('')}</ul></div>`));
   v.append(h(`<p class="note small">${t('Entries already moved into the cash book are not shown here; they are in the Cash book page.')}</p>`));
@@ -721,7 +724,7 @@ function adminView(v) {
   if (COUNT_STATE === 'off') loadCounts().then(() => { if (location.hash.startsWith('#/admin')) render(); });
   const c = D.config, cl = c.client || {name:'Qaiwan Mirador'};
   const acts = activityList(), lastBy = n => (acts.find(e => e.by === n || (e.by || '').startsWith(n + ' (')) || {}).at;
-  const ago = a => { if (!a) return '—'; const d = String(a).slice(0, 10), td = todayISO(); return d === td ? t('Today') + (String(a).length > 10 ? ' ' + new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit'}) : '') : d; };
+  const ago = a => { if (!a) return '—'; const d = String(a).length > 10 ? iqDay(a) : String(a).slice(0, 10), td = todayISO(); return d === td ? t('Today') + (String(a).length > 10 ? ' ' + new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit', timeZone:TZ}) : '') : d; };
   const pending = READINGS.filter(r => r.status === 'pending').length, open = entries().length, lastCount = COUNTS[COUNTS.length - 1];
   const ver = ((document.querySelector('script[src^="app.js"]') || {}).getAttribute ? document.querySelector('script[src^="app.js"]').getAttribute('src').split('v=')[1] : '') || '—';
   v.append(h(`<div class="head"><div><h1>${t('Admin')}</h1><p>${t('People and logins, system status, prices, special cases and backups.')} <span class="pill">${esc(cl.name)}</span></p></div></div>`));
