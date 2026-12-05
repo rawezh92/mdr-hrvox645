@@ -743,6 +743,7 @@ function build() {
     }
     for (const m of sheetSvc) if (st[m] && st[m].status === 'due') st[m].status = 'sheet';
     const sw = (cfg.svcWaive || {})[u.id];   // months the team forgave (Rawezh, 5 Dec 2026)
+    if (sw && (!u.feeStart || u.feeStart < sw.before + '-01')) u.feeStart = sw.before + '-01';
     if (sw) { for (const m of Object.keys(st)) if (m < sw.before && st[m].status === 'due') { delete st[m]; const i = due.indexOf(m); if (i >= 0) due.splice(i, 1); }   // removed from the page (Rawezh, 5 Dec 2026)
       u.issues.push({kind:'Forgiven by the team', text:t('Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
