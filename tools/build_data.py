@@ -55,6 +55,12 @@ for r in rows('Units', 2):
         resident=s(r[10]), phone=s(r[11]), ownerTenant=s(r[12]), single=s(r[13]), nationality=s(r[14]),
         notes=s(r[17])))
 
+# corrections from Rawezh that the uploaded file lacks (5 Dec 2026). B901: Maria lives there, but the file has no resident, handover date
+# or meter reading. The fee start is left empty until the move-in date is known, so nothing is charged by guess.
+FIX = {'B901': dict(resident='ماریا (Maria)', inhabited='Yes', evidence='Rawezh, 5 Dec 2026: Maria is a resident', feeStart=None)}
+for u in units:
+    if u['id'] in FIX: u.update(FIX[u['id']])
+
 # ---- cash book ledger
 tx = []
 for r in rows('Transactions', 2):
@@ -212,13 +218,13 @@ config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
 # things taken but not paid yet: owed on the apartment page until a payment of the same kind is entered (Rawezh, 5 Dec 2026)
 config['charges'] = [
     dict(unit='B1304', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='کاک هۆگر', by='Rawezh'),
-    dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماری', by='Rawezh'),
+    dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماریا', by='Rawezh'),
 ]
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
 # family members of the resident (Rawezh, 5 Dec 2026, from the entrance card list); searchable on the site
-config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان'], 'B503': ['کاک ئەکرەم'], 'B901': ['ماری']}
+config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان']}
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
 config['svcWaive'] = {'B1001': dict(date='2026-12-05', at='2026-12-05T14:27:00+03:00', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.
