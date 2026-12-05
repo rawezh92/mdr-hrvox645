@@ -18,7 +18,8 @@
     <label for="who">Name</label>
     <select id="who" autocomplete="username"></select>
     <label for="pw">Password</label>
-    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <div class="pw-wrap"><input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus><button type="button" id="pwShow" class="pw-eye" aria-label="Show password" title="Show password">👁</button></div>
+    <p id="capsMsg" class="lock-msg" hidden>Caps Lock is on</p>
     <label class="check"><input id="remember" type="checkbox"> Keep me signed in on this device</label>
     <button type="submit" class="btn primary" id="unlockBtn">Open</button>
     <p id="lockMsg" class="lock-msg" role="alert"></p>

@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Show password":"پیشاندانی وشەی نهێنی","Caps Lock is on":"Caps Lock کارایە",
     "Smart meter: {s}":"میتەری زیرەک: {s}",
     "installed":"دانراوە",
     "not labelled":"نیشانە نەکراوە",
@@ -271,6 +272,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Show password":"إظهار كلمة المرور","Caps Lock is on":"Caps Lock مفعّل",
     "Smart meter: {s}":"العداد الذكي: {s}",
     "installed":"مركّب",
     "not labelled":"غير مُعلَّم",

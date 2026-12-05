@@ -351,3 +351,6 @@ body[data-role=viewer] a[data-r=count]{display:none!important}
 .meter-link{display:block;margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--surface-2);color:var(--text);text-decoration:none;font-size:13.5px;text-align:center}
 
 .flag-list{margin:0;padding-inline-start:18px;line-height:1.7}
+
+.pw-wrap{position:relative;display:flex}.pw-wrap input{flex:1;padding-inline-end:44px!important}
+.pw-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:18px;cursor:pointer;padding:6px}

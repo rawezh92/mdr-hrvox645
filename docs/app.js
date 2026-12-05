@@ -135,7 +135,15 @@ $('#lockForm').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = t('Opening…'); msg.textContent = '';
   try {
     await loadEnv();
-    const k = await unwrap($('#who').value, $('#pw').value);
+    const pw = $('#pw').value, who = $('#who').value;
+    // common slips on phones and Kurdish/Arabic keyboards: extra spaces, Eastern digits, Caps Lock, auto-capitalised first letter
+    const east = x => x.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+    const flip = x => x.replace(/[a-zA-Z]/g, c => c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase());
+    const t0 = east(pw.trim());
+    const tries = [...new Set([pw, t0, flip(t0), t0.charAt(0).toLowerCase() + t0.slice(1), t0.charAt(0).toUpperCase() + t0.slice(1)])];
+    let k = null, last;
+    for (const x of tries) { try { k = await unwrap(who, x); break; } catch (err) { last = err; if (!err || err.name !== 'OperationError') throw err; } }
+    if (!k) throw last;
     store.set('st_last_user', k.name);
     $('#pw').value = '';
     await open(k, $('#remember').checked);
@@ -144,6 +152,8 @@ $('#lockForm').addEventListener('submit', async e => {
     console.error(err);
   } finally { btn.disabled = false; btn.textContent = t('Open'); }
 });
+$('#pwShow').addEventListener('click', () => { const i = $('#pw'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; $('#pwShow').textContent = on ? '🙈' : '👁'; i.focus(); });
+$('#pw').addEventListener('keyup', e => { if (e.getModifierState) $('#capsMsg').hidden = !e.getModifierState('CapsLock'); });
 $('#lockBtn').addEventListener('click', () => { store.del('st_key'); location.hash = ''; location.reload(); });
 function setLang(l, rerender = true) {
   LANG = l; store.set('st_lang', l); if (ME) store.set('st_lang_' + ME.name, l);
