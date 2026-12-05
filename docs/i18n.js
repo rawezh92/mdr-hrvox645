@@ -7,6 +7,7 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Sent in chat":"لە چات نێردرا",
     "Only admins can open this page.":"تەنها بەڕێوەبەر دەتوانێت ئەم پەڕەیە بکاتەوە.",
     "Admin":"بەڕێوەبردن",
     "People and logins, system status, prices, special cases and backups.":"کەسەکان و چوونەژوورەوە، دۆخی سیستەم، نرخەکان، حاڵەتە تایبەتەکان و پاشەکەوت.",
@@ -376,6 +377,7 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Sent in chat":"أُرسل في المحادثة",
     "Only admins can open this page.":"هذه الصفحة للمدير فقط.",
     "Admin":"الإدارة",
     "People and logins, system status, prices, special cases and backups.":"الأشخاص وتسجيل الدخول، حالة النظام، الأسعار، الحالات الخاصة والنسخ الاحتياطي.",

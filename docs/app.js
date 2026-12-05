@@ -256,15 +256,41 @@ async function doSync() {
     const arch = store.get('st_arch', []);
     if (arch.length) { await api('PATCH', 'entries?id=in.(' + arch.join(',') + ')', {archived:true}); store.set('st_arch', []); }
     for (const e of ENTRIES.filter(e => !e._rid)) { const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id; }
-    const rows = await api('GET', 'entries?select=id,iv,payload,created_at&archived=eq.false&order=created_at.asc');
-    const remote = (await Promise.all(rows.map(decRow))).filter(Boolean);
-    const unreadable = rows.length - remote.length;
+    const rows = await api('GET', 'entries?select=id,iv,payload,created_at,archived&order=created_at.asc');
+    const dec = await Promise.all(rows.map(decRow)), remote = dec.filter((e, i) => e && !rows[i].archived);
+    const unreadable = dec.filter(e => !e).length;
+    for (const e of dec) if (e && e.src) MIGR.add(e.src);
     ENTRIES = remote.concat(ENTRIES.filter(e => !e._rid));
     SYNC_STATE = unreadable ? 'ok-partial:' + unreadable : 'ok';
   } catch (err) { console.error(err); SYNC_STATE = 'offline'; }
   persist();
   if (D && JSON.stringify(ENTRIES.map(e => e._rid || e.saved)) !== before) { build(); updateBadges(); const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (r !== 'entry') render(); }
   const el = document.getElementById('syncState'); if (el) el.outerHTML = syncPill();
+  if (String(SYNC_STATE).startsWith('ok')) migrateChat();
+}
+/* Payments Rawezh gave in chat become normal website entries (Rawezh, 5 Dec 2026): same list, receipt number, print button,
+   his name and the real time he sent them. Done once, by the first admin who opens the site; each carries src so it is never added twice. */
+const MIGR = new Set(store.get('st_migr', []));
+const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}`;
+const chatTx = () => (D ? D.transactions : []).filter(x => x.sheet === 'chat' && !MIGR.has(chatKey(x)));
+let migrating = false;
+async function migrateChat() {
+  if (migrating || !D || !ME || ME.role !== 'admin' || !EKEY) return;
+  const todo = chatTx(); if (!todo.length) return;
+  migrating = true;
+  try {
+    for (const x of todo) {
+      const key = chatKey(x); if (MIGR.has(key)) continue;
+      const receipt = await nextReceiptNo();
+      const e = {date:x.date, cat:x.cat, dir:'In', inc:x.inc, exp:0, unit:x.unit || null, months:x.months || [], desc:x.desc || x.cat, note:t('Sent in chat') ,
+        item:x.item || null, qty:x.qty || null, receipt:receipt || null, writeOff:x.writeOff || null, party:x.party || null, warn:null, by:x.by || 'Rawezh',
+        saved:x.at ? new Date(x.at).toISOString() : new Date(x.date + 'T12:00:00+03:00').toISOString(), src:key};
+      const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id;
+      ENTRIES.push(e); MIGR.add(key);
+    }
+    store.set('st_migr', [...MIGR]); persist(); build(); updateBadges(); render();
+  } catch (err) { console.error('moving chat payments', err); }
+  finally { migrating = false; }
 }
 function syncPill() {
   const waiting = ENTRIES.filter(e => !e._rid).length;
@@ -678,7 +704,7 @@ function activityList() {
     ev.push({at:e.saved || e.date, by:e.by, ic:isIn ? '↓' : '↑', cls:isIn ? 'in' : 'out',
       html:`${ua(e.unit)} ${esc(t(e.cat))} · <b>${fmt(amt)}</b> IQD${e.receipt ? ' · ' + esc(e.receipt) : ''}${e.writeOff ? ' · ' + t('{x} written off', {x:fmt(e.writeOff)}) : ''}${e.desc && e.desc !== e.cat ? ' · ' + descCell(e.desc) : ''}`});
   }
-  for (const x of D.transactions.filter(x => x.sheet === 'chat'))
+  for (const x of chatTx())
     ev.push({at:x.at || x.date, by:x.by ? x.by + ' (' + t('list sent in chat') + ')' : t('Rawezh (in chat)'), ic:'↓', cls:'in', html:`${ua(x.unit)} ${esc(x.desc)} · <b>${fmt(x.inc)}</b> IQD${x.writeOff ? ' · ' + t('{x} written off', {x:fmt(x.writeOff)}) : ''}`});
   for (const [u, amt] of Object.entries(D.config.oldDebtOverride || {})) {
     const c0 = D.transactions.find(x => x.sheet === 'chat' && x.unit === u) || {}, d = c0.at || c0.date;
@@ -786,7 +812,7 @@ function adminView(v) {
   for (const [u, x] of Object.entries(OLD_WAIVED)) sc.push([u, t('Old debt not charged')]);
   for (const u of M.unitList.filter(u => u.vip)) sc.push([u.id, t('No charge (VIP / owner)')]);
   for (const [u, x] of Object.entries(c.family || {})) sc.push([u, t('Family members') + ': ' + x.map(esc).join('، ')]);
-  const chat = D.transactions.filter(x => x.sheet === 'chat');
+  const chat = chatTx();
   v.append(h(`<div class="grid cols-2"><div class="card flush"><h2 style="padding:14px 16px 0">${t('Special cases')}</h2><div class="tbl-wrap"><table><tbody>${sc.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})).map(([u, x]) => `<tr><td><a href="#/unit/${esc(u)}"><b>${esc(u)}</b></a></td><td>${x}</td></tr>`).join('')}</tbody></table></div>
       <p class="note small" style="margin:8px 16px 14px">${t('{n} payments given in chat are waiting to be copied into the cash book.', {n:chat.length})} <a href="#/activity">${t('Activity')} →</a></p></div>
     <div class="card flush"><h2 style="padding:14px 16px 0">${t('Price list')}</h2><div class="tbl-wrap"><table><tbody>${Object.values(PRICES).filter(x => x.hist).map(x => `<tr><td>${esc(t(x.label))}</td><td class="n">${fmt(x.hist[x.hist.length - 1][1])}</td></tr>`).join('')}</tbody></table></div>
@@ -817,11 +843,11 @@ function build() {
   const cfg = D.config;
   const ents = entries().map(splitCat).map((e, i) => ({...e, id:'N' + (i+1), local:true, month:e.date.slice(0,7),
     flags:'entered on the website, not yet in the cash book' + (e.warn ? '; ' + e.warn : '')}));
-  const tx = D.transactions.concat(ents);
+  const tx = D.transactions.filter(x => !(x.sheet === 'chat' && MIGR.has(chatKey(x)))).concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
   // a payment given in chat may also have been typed on the site: flag it, never drop either one (Rawezh, 5 Dec 2026)
-  for (const c of D.transactions.filter(x => x.sheet === 'chat' && x.unit && units.has(x.unit)))
+  for (const c of chatTx().filter(x => x.unit && units.has(x.unit)))
     for (const e of ents) if (e.unit === c.unit && e.cat === c.cat && Math.abs((+e.inc || 0) - (+c.inc || 0)) < 1 && (e.date || '') >= c.date)
       units.get(c.unit).issues.push({kind:'Possibly entered twice', bad:true, text:t('{c} {x} IQD on {d} was given in chat and also typed on the website. Delete one of them.', {c:t(c.cat), x:fmt(c.inc), d:e.date})});
   const ob = onlineBills();
