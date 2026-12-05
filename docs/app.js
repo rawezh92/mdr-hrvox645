@@ -743,7 +743,7 @@ function build() {
     }
     for (const m of sheetSvc) if (st[m] && st[m].status === 'due') st[m].status = 'sheet';
     const sw = (cfg.svcWaive || {})[u.id];   // months the team forgave (Rawezh, 5 Dec 2026)
-    if (sw) { for (const m of Object.keys(st)) if (m < sw.before && st[m].status === 'due') { st[m].status = 'waived'; st[m].exp = 0; }
+    if (sw) { for (const m of Object.keys(st)) if (m < sw.before && st[m].status === 'due') { delete st[m]; const i = due.indexOf(m); if (i >= 0) due.splice(i, 1); }   // removed from the page (Rawezh, 5 Dec 2026)
       u.issues.push({kind:'Forgiven by the team', text:t('Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
     if (ec) for (const m of ec.fromMonths || []) if (st[m]) { st[m].status = 'moved'; st[m].exp = 0; }
@@ -795,7 +795,7 @@ function build() {
       }
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
-    if (sw) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') el[m].status = 'waived';
+    if (sw) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') delete el[m];
     if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
       for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
         if (left <= 0) break;
