@@ -537,6 +537,72 @@ function closeView(v) {
   };
 }
 
+/* ---------------- business (real estate) area: ground-floor shops and Texas Chicken ----------------
+   Electricity only for now; the office service fee is not decided yet (Rawezh, 5 Dec 2026).
+   Shops are matched by owner name because the shop numbers in the file change between sheets. */
+const bizKey = o => String(o || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function bizModel() {
+  const rows = (D.biz || []).slice(), by = new Map(), order = [...new Set(rows.map(r => r.sheet))];
+  for (const r of rows) { const k = bizKey(r.owner) || 'shop ' + r.shop; if (!by.has(k)) by.set(k, {key:k, owner:r.owner, shops:new Set(), rows:[], flags:[]}); const b = by.get(k); if (r.shop) b.shops.add(r.shop); b.rows.push(r); }
+  const pay = M.tx.filter(t => /aqarat/i.test(t.cat) || /Ground-floor businesses/.test(t.cat));
+  for (const b of by.values()) {
+    b.rows.sort((x, y) => order.indexOf(x.sheet) - order.indexOf(y.sheet));
+    let last = null;
+    for (const r of b.rows) {
+      if (r.cur == null) { b.flags.push(t('Sheet {s}: no meter reading', {s:r.sheet})); continue; }
+      if (last && last.cur != null && r.prev != null && Math.abs(r.prev - last.cur) > 0.5)
+        b.flags.push(t('Sheet {s}: starts from {a}, but the last reading was {b}. New meter, or a typing error?', {s:r.sheet, a:fmt1(r.prev), b:fmt1(last.cur)}));
+      if (r.prev && r.cur && Math.abs(r.prev * 10 - r.cur) < 0.5) b.flags.push(t('Sheet {s}: previous reading {a} is exactly one tenth of the current {b}. A misplaced decimal point?', {s:r.sheet, a:fmt1(r.prev), b:fmt1(r.cur)}));
+      if (r.fromD && r.toD && r.fromD > r.toD) b.flags.push(t('Sheet {s}: the previous-reading date {d} is after the current one. Typing error.', {s:r.sheet, d:r.fromD}));
+      if (r.fromD && r.toD && (Date.parse(r.toD) - Date.parse(r.fromD)) / 864e5 > 75) b.flags.push(t('Sheet {s}: one bill covers {n} days ({a} to {b}).', {s:r.sheet, n:Math.round((Date.parse(r.toD) - Date.parse(r.fromD)) / 864e5), a:r.fromD, b:r.toD}));
+      if (r.colM) b.flags.push(t('Sheet {s}: unlabelled amount {x} IQD in column M. What is it?', {s:r.sheet, x:fmt(r.colM)}));
+      if (r.cur != null) last = r;
+    }
+    if (b.shops.size > 1) b.flags.push(t('Shop number written differently between sheets: {x}', {x:[...b.shops].join(', ')}));
+    b.billed = b.rows.reduce((a, r) => a + (r.bill || 0), 0);
+    b.paidSheet = b.rows.filter(r => r.paid).reduce((a, r) => a + (r.bill || 0), 0);
+    b.kwh = b.rows.reduce((a, r) => a + (r.kwh || 0), 0);
+    const nm = bizKey(b.owner);   // whole owner name must appear ("aqarat" or "zone" alone would match the wrong shop)
+    b.cash = nm.length > 3 ? pay.filter(x => x.inc && bizKey(x.desc + ' ' + (x.note || '')).includes(nm)) : [];
+    b.cashIn = b.cash.reduce((a, x) => a + x.inc, 0);
+    b.owed = Math.max(0, b.billed - b.paidSheet - b.cashIn);
+    if (b.cashIn && !b.billed) b.flags.push(t('Cash book shows {x} IQD from this shop, but no electricity was used. What was it for?', {x:fmt(b.cashIn)}));
+  }
+  const list = [...by.values()];
+  const keys = list.map(b => b.key);
+  for (const b of list) { const k2 = b.key.replace(/y\b/g, 'i'); for (const o of list) if (o !== b && o.key.replace(/y\b/g, 'i') === k2 && b.key < o.key) b.flags.push(t('Possibly the same owner as "{x}" (another shop?)', {x:o.owner})); }
+  const matched = new Set(list.flatMap(b => b.cash.map(x => x.id)));
+  const loose = pay.filter(x => x.inc && !matched.has(x.id));
+  return {list, loose, sheets:order};
+}
+const fmt1 = v => v == null ? '—' : (+v).toLocaleString('en-US', {maximumFractionDigits:2});
+function bizView(v, arg) {
+  if (!(D.biz || []).length) { v.append(h(`<div class="head"><div><h1>Business area</h1></div></div><p class="muted">${t('No business-area file in the data yet.')}</p>`)); return; }
+  const B = bizModel();
+  if (arg) {
+    const b = B.list.find(x => x.key === arg); if (!b) { location.hash = '#/biz'; return; }
+    v.append(h(`<div class="head"><div><a href="#/biz" class="small">← ${t('Business area')}</a><h1>${esc(b.owner || '—')}</h1><p>${t('Shop')} ${esc([...b.shops].join(', ') || '—')} · ${t('Electricity at {r} IQD per kWh (flat, from the file)', {r:b.rows[0].rate})}</p></div></div>`));
+    v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('Electricity billed')}</div><div class="value">${fmt(b.billed)}<small>IQD</small></div><div class="sub">${fmt1(b.kwh)} kWh</div></div>
+      <div class="card kpi"><div class="label">${t('Paid')}</div><div class="value">${fmt(b.paidSheet + b.cashIn)}<small>IQD</small></div><div class="sub">${t('green in the sheet {a} · cash book {b}', {a:fmt(b.paidSheet), b:fmt(b.cashIn)})}</div></div>
+      <div class="card kpi"><div class="label">${t('Electricity owed')}</div><div class="value" style="${b.owed ? 'color:var(--bad-text)' : ''}">${fmt(b.owed)}<small>IQD</small></div><div class="sub">${t('Service fee: not decided yet')}</div></div></div>`));
+    if (b.flags.length) v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('To check')}</h2><ul class="flag-list">${b.flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`));
+    v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Meter readings')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Sheet')}</th><th>${t('Shop')}</th><th>${t('From')}</th><th>${t('To')}</th><th class="n">${t('Previous')}</th><th class="n">${t('Current')}</th><th class="n">kWh</th><th class="n">${t('Bill')}</th><th>${t('Status')}</th></tr></thead><tbody>
+      ${b.rows.map(r => `<tr><td>${esc(r.sheet)}</td><td>${esc(r.shop || '—')}</td><td>${esc(r.fromD || '—')}</td><td>${esc(r.toD || '—')}</td><td class="n">${fmt1(r.prev)}</td><td class="n">${fmt1(r.cur)}</td><td class="n">${fmt1(r.kwh)}</td><td class="n">${r.bill == null ? '—' : fmt(r.bill)}</td><td>${r.cur == null ? '<span class="pill">' + t('no reading') + '</span>' : r.paid ? '<span class="pill good">' + t('paid (green)') + '</span>' : r.bill ? '<span class="pill bad">' + t('not marked paid') + '</span>' : ''}</td></tr>`).join('')}
+      </tbody></table></div></div>`));
+    if (b.cash.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Cash book')}</h2><div class="tbl-wrap"><table><tbody>${b.cash.map(x => `<tr><td>${esc(x.date)}</td><td>${descCell(x.desc)}</td><td class="n">${fmt(x.inc)}</td></tr>`).join('')}</tbody></table></div></div>`));
+    return;
+  }
+  const tot = k => B.list.reduce((a, b) => a + b[k], 0);
+  v.append(h(`<div class="head"><div><h1>Business area</h1><p>${t('Ground-floor real estate offices and Texas Chicken. Electricity only: the service fee for offices is not decided yet. From the electricity file Rawezh sent on 5 Dec 2026; nothing in it has been corrected, problems are listed under each shop.')}</p></div></div>`));
+  v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('Shops')}</div><div class="value">${B.list.length}</div><div class="sub">${t('{n} with something to check', {n:B.list.filter(b => b.flags.length).length})}</div></div>
+    <div class="card kpi"><div class="label">${t('Electricity billed')}</div><div class="value">${fmtK(tot('billed'))}<small>IQD</small></div><div class="sub">${t('{a} sheets: {b}', {a:B.sheets.length, b:B.sheets.join(', ')})}</div></div>
+    <div class="card kpi"><div class="label">${t('Not marked paid')}</div><div class="value" style="color:var(--bad-text)">${fmtK(tot('owed'))}<small>IQD</small></div><div class="sub">${t('Only green cells and cash book lines count as paid')}</div></div></div>`));
+  v.append(h(`<div class="card flush" style="margin-top:14px"><div class="tbl-wrap"><table><thead><tr><th>${t('Owner')}</th><th>${t('Shop')}</th><th class="n">kWh</th><th class="n">${t('Billed')}</th><th class="n">${t('Paid')}</th><th class="n">${t('Owed')}</th><th class="n">${t('To check')}</th></tr></thead><tbody>
+    ${B.list.sort((a, b) => b.owed - a.owed || b.billed - a.billed).map(b => `<tr class="click" onclick="location.hash='#/biz/${encodeURIComponent(b.key)}'"><td><a href="#/biz/${encodeURIComponent(b.key)}"><b>${esc(b.owner || '—')}</b></a></td><td>${esc([...b.shops].join(', ') || '—')}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${fmt(b.billed)}</td><td class="n">${fmt(b.paidSheet + b.cashIn)}</td><td class="n" style="${b.owed ? 'color:var(--bad-text);font-weight:600' : ''}">${fmt(b.owed)}</td><td class="n">${b.flags.length ? `<span class="pill warn">${b.flags.length}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div></div>`));
+  if (B.loose.length) v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Cash book payments from the business area not matched to a shop')}</h2><ul class="flag-list">${B.loose.map(x => `<li>${esc(x.date)} · ${fmt(x.inc)} IQD · ${descCell(x.desc)}</li>`).join('')}</ul></div>`));
+}
+
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
@@ -983,7 +1049,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');

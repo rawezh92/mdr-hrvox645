@@ -349,3 +349,5 @@ body[data-role=viewer] a[data-r=count]{display:none!important}
 }
 
 .meter-link{display:block;margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--surface-2);color:var(--text);text-decoration:none;font-size:13.5px;text-align:center}
+
+.flag-list{margin:0;padding-inline-start:18px;line-height:1.7}

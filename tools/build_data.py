@@ -114,8 +114,33 @@ if os.path.exists(OLD_DEBT):
         if not u or not re.fullmatch(r'[BC]\d+', u) or not isinstance(amt, (int, float)) or amt <= 0: continue
         rgb = (r[1].fill.fgColor.rgb or '').upper()
         oldDebt.append(dict(unit=u, amount=round(amt), status='paid' if rgb.endswith('C6EFCE') else 'unpaid' if rgb.endswith('FFC7CE') else 'unmarked'))
+# Business (real estate) area on the ground floors: electricity only, flat 185 IQD/kWh in the file (Rawezh, 5 Dec 2026).
+# One sheet per reading period; green fill on the shop name = paid (same colour rule as the other sheets).
+BIZ = os.environ.get('ST_BIZ', '/mnt/project-files/Files/Business area - Electricity (عقارات).xlsx')
+biz = []
+def dd(v):
+    if isinstance(v, datetime.datetime): return f'{v.year}-{v.day:02d}-{v.month:02d}'   # typed d/m, stored by Excel as m/d
+    m = re.fullmatch(r'\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*', str(v or ''))
+    return f'{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}' if m else None
+if os.path.exists(BIZ):
+    bw = openpyxl.load_workbook(BIZ); bv = openpyxl.load_workbook(BIZ, data_only=True)
+    for name in bw.sheetnames:
+        wf, wv = bw[name], bv[name]
+        for i, (rf, rv) in enumerate(zip(wf.iter_rows(min_row=2), wv.iter_rows(min_row=2, values_only=True)), start=2):
+            shop, owner = rv[0], rv[1]
+            if shop is None and not owner: continue
+            rate = None
+            f = rf[5].value
+            if isinstance(f, str):
+                m = re.search(r'\*\s*(\d+(?:\.\d+)?)', f); rate = float(m.group(1)) if m else None
+            prev, cur = n(rv[2]), n(rv[3])
+            kwh = round(cur - prev, 2) if cur is not None and prev is not None else None
+            rgb = (rf[1].fill.fgColor.rgb or '') if rf[1].fill and rf[1].fill.fgColor and isinstance(rf[1].fill.fgColor.rgb, str) else ''
+            biz.append(dict(sheet=name, row=i, shop=str(shop).strip() if shop is not None else None, owner=s(owner) if owner not in (0, '0') else None,
+                prev=prev, cur=cur, kwh=kwh, rate=rate or 185, bill=round(kwh * (rate or 185)) if kwh is not None else None,
+                fromD=dd(rv[6]), toD=dd(rv[7]), paid=rgb.upper().endswith('C6EFCE'), colM=n(rv[12]) if len(rv) > 12 else None))
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
-            stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt)
+            stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
 if os.environ.get('ST_PLAIN_OUT'):
     open(os.environ['ST_PLAIN_OUT'], 'wb').write(raw)
