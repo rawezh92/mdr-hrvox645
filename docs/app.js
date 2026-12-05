@@ -643,6 +643,8 @@ function activityList() {
     const od = (D.oldDebt || []).find(x => x.unit === u);
     if (d) ev.push({at:d + 'T11:59', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
   }
+  for (const [u, sw] of Object.entries(D.config.svcWaive || {}))
+    ev.push({at:sw.date + 'T11:58', by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
   for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
     ev.push({at:ec.date + 'T12:01', by:t('Rawezh (in chat)'), ic:'⇄', cls:'cut', html:`${ua(u)} ${t('{x} IQD paid for {m} service fee by mistake was moved to electricity, oldest bills first.', {x:fmt(ec.amount), m:(ec.fromMonths || []).map(mLabel).join(' + ')})}`});
   for (const r of READINGS) {
@@ -740,6 +742,9 @@ function build() {
       t._alloc = used;
     }
     for (const m of sheetSvc) if (st[m] && st[m].status === 'due') st[m].status = 'sheet';
+    const sw = (cfg.svcWaive || {})[u.id];   // months the team forgave (Rawezh, 5 Dec 2026)
+    if (sw) { for (const m of Object.keys(st)) if (m < sw.before && st[m].status === 'due') { st[m].status = 'waived'; st[m].exp = 0; }
+      u.issues.push({kind:'Forgiven by the team', text:t('Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
     if (ec) for (const m of ec.fromMonths || []) if (st[m]) { st[m].status = 'moved'; st[m].exp = 0; }
     u.svc = st; u.svcDue = due;
@@ -790,6 +795,7 @@ function build() {
       }
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
+    if (sw) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') el[m].status = 'waived';
     if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
       for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
         if (left <= 0) break;

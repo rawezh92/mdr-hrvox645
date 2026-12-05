@@ -169,11 +169,18 @@ MANUAL = [
     # The 200 short is written off (1,000 rule). Aug+Sep fees were already paid. Approved by Rawezh in chat.
     dict(unit='B1107', date='2026-12-05', cat='Service fee', inc=137200, months=['2026-10', '2026-11'], desc='$100 (167,000 IQD) part 1: service fee Oct + Nov'),
     dict(unit='B1107', date='2026-12-05', cat='Electricity', inc=29800, months=['old'], writeOff=200, desc='$100 (167,000 IQD) part 2: old debt before June (cut to 30,000)'),
+    # B1001, 5 Dec 2026: receive date March, but the resident proved they moved in only 2 months ago. The team forgave everything before
+    # October. Paid 201,000 for Oct (25% off, 86,250) + Nov (115,000) = 201,250 -> 250 written off; 16,500 for Oct + Nov electricity
+    # (11,153 + 5,443 = 16,596) -> 96 written off (1,000 rule). Approved by Rawezh in chat.
+    dict(unit='B1001', date='2026-12-05', cat='Service fee', inc=201000, months=['2026-10', '2026-11'], writeOff=250, desc='Service fee Oct + Nov (earlier months forgiven)'),
+    dict(unit='B1001', date='2026-12-05', cat='Electricity', inc=16500, months=['2026-10', '2026-11'], writeOff=96, desc='Electricity Oct + Nov'),
 ]
 for i, m in enumerate(MANUAL):
-    tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note='Told by Rawezh in chat, 5 Dec 2026; not in the cash book yet. Do not enter it again.',
+    tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
         dir='In', exp=0, allMonths=False, flags='recorded from chat, not yet in the cash book', **m))
 config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
+# months the team forgave (not charged); the site shows them as "not charged" with the reason
+config['svcWaive'] = {'B1001': dict(date='2026-12-05', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.
 # Rawezh expects 365,000 left; the site shows the gap as a flag and does not add any charge to close it.
 config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', fromMonths=['2026-08', '2026-09'], target=365000, agreed=True,   # Rawezh, 5 Dec 2026: "record it", charge the 6,860 gap
