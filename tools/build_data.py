@@ -197,16 +197,28 @@ MANUAL = [
     dict(unit='B1502', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='هۆشەنگ', by='Rawezh', desc='2 entrance smart cards (هۆشەنگ)'),
     dict(unit='B1001', date='2026-12-05', at='2026-12-05T17:03:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party=None, by='Rawezh', desc='2 entrance smart cards'),   # from the second photo, count confirmed by Rawezh
     dict(unit='B1708', date='2026-12-05', at='2026-12-05T17:00:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party=None, by='Rawezh', desc='1 entrance smart card'),
+    # Third entrance card sheet, entered by Rawezh (photo sent 17:39, 5 Dec 2026). B1304 and B901 took cards but did not pay: see config['charges'].
+    # The sheet says B2009 or B2005; B2005's resident is Lezan (the name on the sheet), so B2005 is used and flagged to Rawezh.
+    dict(unit='B403', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='خاتوو نیان', by='Rawezh', desc='1 entrance smart card (خاتوو نیان)'),
+    dict(unit='B503', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک ئەکرەم', by='Rawezh', desc='2 entrance smart cards (کاک ئەکرەم)'),
+    dict(unit='B802', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='کاک فەرەج', by='Rawezh', desc='1 entrance smart card (کاک فەرەج)'),
+    dict(unit='B506', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک هۆگر', by='Rawezh', desc='2 entrance smart cards (کاک هۆگر)'),
+    dict(unit='B2005', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک لزان', by='Rawezh', desc='2 entrance smart cards (کاک لزان)'),
 ]
 for i, m in enumerate(MANUAL):
     tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
         dir='In', exp=0, allMonths=False, **{'flags': 'recorded from chat, not yet in the cash book', **m}))
 config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
+# things taken but not paid yet: owed on the apartment page until a payment of the same kind is entered (Rawezh, 5 Dec 2026)
+config['charges'] = [
+    dict(unit='B1304', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='کاک هۆگر', by='Rawezh'),
+    dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماری', by='Rawezh'),
+]
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
 # family members of the resident (Rawezh, 5 Dec 2026, from the entrance card list); searchable on the site
-config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان']}
+config['family'] = {'B1107': ['سیڤان'], 'B906': ['ئیسراء'], 'B1109': ['هیام'], 'B204': ['لەندی (probably Shwan\'s daughter)'], 'B704': ['شاهێن'], 'B905': ['فاتیمە'], 'B702': ['لێزان'], 'B503': ['کاک ئەکرەم'], 'B901': ['ماری']}
 # months the team forgave (not charged); the site shows them as "not charged" with the reason
 config['svcWaive'] = {'B1001': dict(date='2026-12-05', at='2026-12-05T14:27:00+03:00', before='2026-10', why='Moved in only 2 months ago (proved to the team), although the receive date is March 2026. Everything before October 2026 forgiven.')}
 # B1107: the Aug + Sep service fees (98,000) were charged by mistake. Rawezh, 5 Dec 2026: move that money to electricity, oldest bills first.

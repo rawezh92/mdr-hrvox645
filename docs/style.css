@@ -394,3 +394,5 @@ body:not([data-role=admin]) a[data-r=admin]{display:none!important}
 .rp-bar i{display:block;height:8px;border-radius:4px;background:var(--good-text)}.rp-bar.out i{background:var(--bad-text)}
 .rp-list summary{padding:14px 16px;cursor:pointer}
 @media print{.rp-list{display:block}.rp-list>summary{list-style:none}.rp-list:not([open])>div{display:block}.rp-bar i,.rp-sold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+.date-row{display:flex;gap:6px;align-items:center}.date-row input{flex:1;min-width:0}

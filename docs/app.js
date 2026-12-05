@@ -711,6 +711,8 @@ function activityList() {
     const od = (D.oldDebt || []).find(x => x.unit === u);
     if (d) ev.push({at:d, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od ? od.amount : 0), b:fmt(amt)})}`});
   }
+  for (const c of D.config.charges || [])
+    ev.push({at:c.at || c.date, by:c.by || t('Rawezh (in chat)'), ic:'⏳', cls:'out', html:`${ua(c.unit)} ${t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:esc(t(c.cat)), d:c.date, x:fmt(c.amount)})}${c.who ? ' (' + esc(c.who) + ')' : ''}`});
   for (const [u, sw] of Object.entries(D.config.svcWaive || {}))
     ev.push({at:sw.at || sw.date, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
   for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
@@ -811,6 +813,7 @@ function adminView(v) {
   for (const [u, x] of Object.entries(c.svcWaive || {})) sc.push([u, t('Charged only from {m}', {m:mLabel(x.before)})]);
   for (const [u, x] of Object.entries(OLD_WAIVED)) sc.push([u, t('Old debt not charged')]);
   for (const u of M.unitList.filter(u => u.vip)) sc.push([u.id, t('No charge (VIP / owner)')]);
+  for (const x of c.charges || []) sc.push([x.unit, t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:x.qty || 1, c:t(x.cat), d:x.date, x:fmt(x.amount)})]);
   for (const [u, x] of Object.entries(c.family || {})) sc.push([u, t('Family members') + ': ' + x.map(esc).join('، ')]);
   const chat = chatTx();
   v.append(h(`<div class="grid cols-2"><div class="card flush"><h2 style="padding:14px 16px 0">${t('Special cases')}</h2><div class="tbl-wrap"><table><tbody>${sc.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})).map(([u, x]) => `<tr><td><a href="#/unit/${esc(u)}"><b>${esc(u)}</b></a></td><td>${x}</td></tr>`).join('')}</tbody></table></div>
@@ -1075,7 +1078,14 @@ function build() {
     if (el.old && el.old.status === 'waived') u.issues.push({kind:'Old electricity debt', text:t('{x} IQD old debt (before June) not charged: {why}', {x:fmt(el.old.exp), why:t(el.old.why)})});
     for (const w of u.writeOffs) u.issues.push({kind:'Small remainder written off', text:t('{x} IQD not collected on receipt {r} ({c}, {d})', {x:fmt(w.writeOff), r:w.receipt || '—', c:t(w.cat), d:w.date || '?'})});
     u.kwh = bills.reduce((a, b) => a + (b.kwh || 0), 0);
-    u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal);
+    // things taken but not paid yet (config.charges): owed until a later payment of the same kind covers them
+    u.charges = (cfg.charges || []).filter(c => c.unit === u.id).map(c => ({...c}));
+    if (u.charges.length) { const pool = {};
+      for (const x of u.tx) if (+x.inc > 0) for (const c of u.charges) if (x.cat === c.cat && (x.date || '') >= c.date) { pool[c.cat] = (pool[c.cat] || 0) + (+x.inc || 0); break; }
+      for (const c of u.charges.sort((a, b) => a.date.localeCompare(b.date))) { const use = Math.min(pool[c.cat] || 0, c.amount); pool[c.cat] = (pool[c.cat] || 0) - use; c.left = c.amount - use; } }
+    u.chargesOwed = u.charges.reduce((a, c) => a + (c.left || 0), 0);
+    for (const c of u.charges) if (c.left > 0) u.issues.push({kind:'Not paid yet', bad:true, text:t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:t(c.cat), d:c.date, x:fmt(c.left)}) + (c.who ? ' (' + c.who + ')' : '')});
+    u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed;
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
@@ -1698,7 +1708,7 @@ function entry(v, preUnit) {
   <div class="grid cols-2" style="align-items:start">
   <form class="card form" id="ef" novalidate>
     <div class="field full"><div id="dirSeg" class="dirpick" role="group" aria-label="Type"></div></div>
-    <div class="field"><label for="fDate">Date</label><input id="fDate" type="date" required value="${todayISO()}"></div>
+    <div class="field"><label for="fDate">${t('Date paid')}</label><div class="date-row"><input id="fDate" type="date" required value="${todayISO()}" max="${todayISO()}"><button type="button" class="btn sm" id="dToday">${t('Today')}</button><button type="button" class="btn sm" id="dYest">${t('Yesterday')}</button></div><div class="small" id="dNote"></div></div>
     <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option value="${esc(c)}" ${c === 'Service fee' ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select></div>
     <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
     <div class="field" id="itemField" hidden><label for="fItem">Item</label><select id="fItem"></select></div>
@@ -1816,11 +1826,15 @@ function entry(v, preUnit) {
     return {writeOff, ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
   }
   ['fCat','fUnit','fAmt','fRec','fQty','fItem','fDate'].forEach(id => f(id).addEventListener('input', update));
+  const dNote = () => { const d = f('fDate').value; f('dNote').innerHTML = d && d !== todayISO() ? `<span class="pill warn">${t('Earlier date: counted on {d} in Reports', {d:esc(d)})}</span>` : ''; };
+  f('dToday').onclick = () => { f('fDate').value = todayISO(); dNote(); update(); };
+  f('dYest').onclick = () => { f('fDate').value = iqDay(Date.now() - 864e5); dNote(); update(); };
+  f('fDate').addEventListener('input', dNote); f('fDate').addEventListener('change', dNote);
   f('fAmt').addEventListener('input', () => { f('fAmt').dataset.touched = '1'; });
   f('fMonths').addEventListener('change', update);
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
   f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
-  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); update(); }));
+  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); dNote(); update(); }));
   f('ef').addEventListener('submit', async e => {
     e.preventDefault();
     const r = validate(true);

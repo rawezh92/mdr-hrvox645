@@ -7,6 +7,10 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Not paid yet":"هێشتا نەدراوە",
+    "{q} × {c} taken on {d}, not paid yet: {x} IQD.":"{q} × {c} لە {d} وەرگیرا، هێشتا پارەکەی نەدراوە: {x} دینار.",
+    "Date paid":"بەرواری پارەدان",
+    "Earlier date: counted on {d} in Reports":"بەرواری پێشتر: لە ڕاپۆرتەکاندا لە {d} دەژمێردرێت",
     "Reports":"ڕاپۆرتەکان",
     "Money received and spent, and what was sold, for a day, a week, a month or a year.":"پارەی وەرگیراو و خەرجکراو، و ئەوەی فرۆشراوە، بۆ ڕۆژێک، هەفتەیەک، مانگێک یان ساڵێک.",
     "Day":"ڕۆژ",
@@ -409,6 +413,10 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Not paid yet":"لم يُدفع بعد",
+    "{q} × {c} taken on {d}, not paid yet: {x} IQD.":"{q} × {c} أُخذت في {d} ولم تُدفع بعد: {x} د.ع.",
+    "Date paid":"تاريخ الدفع",
+    "Earlier date: counted on {d} in Reports":"تاريخ سابق: يُحتسب في {d} في التقارير",
     "Reports":"التقارير",
     "Money received and spent, and what was sold, for a day, a week, a month or a year.":"المبالغ المستلمة والمصروفة وما تم بيعه، ليوم أو أسبوع أو شهر أو سنة.",
     "Day":"يوم",
