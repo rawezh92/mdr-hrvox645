@@ -60,6 +60,7 @@ const PRICES = {
   evBig:     {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی گەورە (گۆڕینەوەی کارتی بەتاڵ)` : 'کارتی شەحنی گەورە (گۆڕینەوەی کارتی بەتاڵ)', cat:'EV charging card', label:'Big charging card, refill (empty card returned)', unit:'cards', hist:[['2000-01-01', 75000]]},   // one 75,000 sale in the cash book (16 Nov 2026)
   gasCard:   {ku:q => q > 1 ? `${kd(q)} کارتی غاز` : 'کارتی غاز', cat:'LPG gas & gas card', label:'Gas card (new)', unit:'cards', short:'gas card', hist:[['2000-01-01', 40000]]},   // one-time purchase; refills go through the Zenner app as LPG m³
   gasCardLost:{ku:() => 'کارتی غاز (لەبری کارتی ونبوو)', cat:'LPG gas & gas card', label:'Gas card (replacement for a lost card)', unit:'cards', short:'gas card (lost)', hist:[['2000-01-01', 20000]]},
+  entryCard: {ku:q => q > 1 ? `${kd(q)} کارتی زیرەکی چوونەژوورەوە` : 'کارتی زیرەکی چوونەژوورەوە', cat:'Entrance smart card', label:'Entrance smart card (new or lost, same price)', unit:'cards', short:'entrance card', hist:[['2000-01-01', 3000]]},   // Rawezh, 5 Dec 2026: 3,000 each, no cheaper price for lost cards
   hdInstall: {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس لەگەڵ دانان`, cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
   hdOnly:    {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس بەبێ دانان`, cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
 };
@@ -85,7 +86,7 @@ function splitCat(t) {
   const cat = out ? (/qum|xol|krma|liqa/i.test(d) ? 'Garden & landscaping' : /safar|trip/i.test(d) ? 'Fuel & transport' : /computer|pc/i.test(d) ? 'Office, equipment & supplies' : 'Other (check)') : EV_RE.test(t.desc || '') ? 'EV charging card' : 'Car sticker';
   return {...t, cat, oldCat:t.cat};
 }
-const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker','EV charging card','Installation & small jobs','Cleaning & laundry'];
+const UNIT_CATS = ['Service fee','Electricity','LPG gas & gas card','Car sticker','EV charging card','Entrance smart card','Installation & small jobs','Cleaning & laundry'];
 const CAT_COLORS = {}; // assigned in fixed order on first use
 
 /* ---------------- crypto ---------------- */
@@ -1434,7 +1435,7 @@ function xlsx(rows, name, sheet) {
 
 /* ---------------- new entry ---------------- */
 function entry(v, preUnit) {
-  const cats = [...new Set([...D.transactions.map(t => t.cat), 'HD Box'])].filter(c => !/carry-over/.test(c)).sort();
+  const cats = [...new Set([...D.transactions.map(t => t.cat), 'HD Box', 'Entrance smart card'])].filter(c => !/carry-over/.test(c)).sort();
   const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
   const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
   v.append(h(`<div class="head"><div><h1>New entry</h1><p>${t('Type each receipt as it happens; it is counted straight away.')} ${SYNC ? t('Entries are encrypted and saved online, so every device sees them.') : t('Entries live only in this browser. Download them before you leave.')}</p></div><div class="toolbar">${syncPill()}</div></div>
@@ -1499,7 +1500,7 @@ function entry(v, preUnit) {
     f('itemField').hidden = !items.length;
     if (items.length) {
       const keepItem = f('fItem').dataset.cat === cat ? f('fItem').value : items[0][0]; f('fItem').dataset.cat = cat;
-      const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + (x.base ? fmt(priceOn(x.base, f('fDate').value)) + ' + ' + fmt(priceOn(x.per, f('fDate').value)) + '/' + t('m³') : fmt(priceOn(k, f('fDate').value))) + ' ' + t('IQD')]).concat(['HD Box', 'Car sticker', 'EV charging card'].includes(cat) ? [] : [['', t('Other (card, etc.)')]]);
+      const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + (x.base ? fmt(priceOn(x.base, f('fDate').value)) + ' + ' + fmt(priceOn(x.per, f('fDate').value)) + '/' + t('m³') : fmt(priceOn(k, f('fDate').value))) + ' ' + t('IQD')]).concat(['HD Box', 'Car sticker', 'EV charging card', 'Entrance smart card'].includes(cat) ? [] : [['', t('Other (card, etc.)')]]);
       f('fItem').innerHTML = opts.map(([k, l]) => `<option value="${k}" ${k === keepItem ? 'selected' : ''}>${esc(l)}</option>`).join('');
     }
     const item = items.length && f('fItem').value ? f('fItem').value : null;
@@ -1523,7 +1524,7 @@ function entry(v, preUnit) {
     else f('fAmt').dataset.exp = '';
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
-      const short = item ? PRICES[item].ku(+String(f('fQty').value).replace(',', '.') || 1) : {'Service fee':'خزمەتگوزاری', 'Electricity':'کارەبا', 'LPG gas & gas card':'LPG', 'Car sticker':'ستیکەری ئۆتۆمبێل', 'EV charging card':'کارتی شەحنی ئۆتۆمبێل'}[cat] || KU(cat);
+      const short = item ? PRICES[item].ku(+String(f('fQty').value).replace(',', '.') || 1) : {'Service fee':'خزمەتگوزاری', 'Electricity':'کارەبا', 'LPG gas & gas card':'LPG', 'Car sticker':'ستیکەری ئۆتۆمبێل', 'EV charging card':'کارتی شەحنی ئۆتۆمبێل', 'Entrance smart card':'کارتی زیرەکی چوونەژوورەوە'}[cat] || KU(cat);
       f('fDesc').value = dir === 'In' ? `${short}${!f('monField').hidden && ms.length ? ' مانگی ' + ms.map(m => m === 'old' ? 'قەرزی کۆن' : kd(+m.slice(5))).join('+') : ''}${uid ? ' بۆ ' + uid : ''}` : '';
     }
     drawMonths(); validate(false);
@@ -1643,7 +1644,7 @@ function settings(v) {
   v.append(h(`<div class="head"><div><h1>Rules</h1><p>How the numbers on this site are calculated. Change these in the build script, then rebuild the data file.</p></div><div class="toolbar"><label class="check"><input type="checkbox" id="incEmpty" ${S.includeEmpty ? 'checked' : ''}> Also charge sold apartments with no sign of living</label></div></div>
   <div class="grid cols-3">
     <div class="card flush"><h2>Service fee (Buildings B and C)</h2><div class="tbl-wrap"><table><thead><tr><th>Last digit</th><th class="n">m²</th><th class="n">IQD / month</th></tr></thead><tbody>${fees.map(f => `<tr><td>${f[0]}</td><td class="n">${f[1]}</td><td class="n">${fmt(f[2])}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card flush"><h2>${t('Price list')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Item')}</th><th>${t('From')}</th><th class="n">${t('Price (IQD)')}</th></tr></thead><tbody>${Object.values(PRICES).flatMap(x => x.hist.map(([d, v], i) => `<tr><td>${i ? '' : esc(t(x.label)) + ' <span class="faint small">/ ' + esc(t(x.unit)) + '</span>'}</td><td>${d < '2001' ? '—' : d}</td><td class="n">${fmt(v)}</td></tr>`)).join('')}</tbody></table></div></div>
+    <div class="card flush"><h2>${t('Price list')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Item')}</th><th>${t('From')}</th><th class="n">${t('Price (IQD)')}</th></tr></thead><tbody>${Object.values(PRICES).filter(x => x.hist).flatMap(x => x.hist.map(([d, v], i) => `<tr><td>${i ? '' : esc(t(x.label)) + ' <span class="faint small">/ ' + esc(t(x.unit)) + '</span>'}</td><td>${d < '2001' ? '—' : d}</td><td class="n">${fmt(v)}</td></tr>`)).join('')}</tbody></table></div></div>
     <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>${t('{m} onward', {m:mLabel('2026-11')})}</td><td class="n">0%</td></tr></tbody></table></div></div>
     <div class="card flush"><h2>Electricity tariff</h2><div class="tbl-wrap"><table><thead><tr><th>kWh in the month</th><th class="n">IQD / kWh</th></tr></thead><tbody>${tiers}</tbody></table></div></div>
   </div>
