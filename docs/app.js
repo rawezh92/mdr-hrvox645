@@ -1029,9 +1029,12 @@ function build() {
     if (od && od.cut) u.issues.push({kind:'Old electricity debt', text:t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od.cut), b:fmt(od.amount)})});
     if (od) el.old = OLD_WAIVED[u.id] ? {status:'waived', exp:od.amount, kwh:null, by:[], est:true, why:OLD_WAIVED[u.id]}
       : {status:od.status === 'paid' ? 'sheet' : 'due', exp:od.amount, kwh:null, by:[], est:true};
-    for (const t of etx) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
+    // a cash book line with no amount never marks a bill paid; it is only flagged (B1804 #222, Rawezh, 5 Dec 2026)
+    for (const z of etx) if (!(+z.inc > 0) && ((z.months || []).length || z.allMonths)) u.issues.push({kind:'Not in the cash book', bad:true, text:t('Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.', {id:z.id, d:z.date || '?'})});
+    for (const t of etx.filter(x => +x.inc > 0)) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
     for (const t of etx) {
       if (t.months && t.months.length) continue;
+      if (!(+t.inc > 0)) continue;
       if (t.allMonths && !t.inc) { for (const m of Object.keys(el)) if (m <= (t.date || '').slice(0,7) && el[m].status === 'due') { el[m].status = 'inferred'; el[m].by.push(t.id); } continue; }
       const open = Object.keys(el).filter(m => m <= (t.date || '9').slice(0,7) && el[m].status === 'due');
       const kw = /(\d+(?:\.\d+)?)\s*kw/i.exec(t.desc || '');   // e.g. "340.3KW" names the bill it pays
