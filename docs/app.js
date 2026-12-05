@@ -644,7 +644,7 @@ function build() {
   for (const s of D.stickers) if (units.has(s.unit)) units.get(s.unit).stickers.push(s);
   const colour = new Map(D.colour.map(c => [c.unit, c]));
   const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
-  const lastM = D.transactions.map(t => t.month).filter(Boolean).sort().pop();
+  const lastM = D.transactions.filter(t => t.sheet !== 'chat').map(t => t.month).filter(Boolean).sort().pop();
   const dueThrough = S.dueThrough && S.dueThrough <= addM(todayISO().slice(0,7), 1) ? S.dueThrough : lastM;
 
   for (const u of units.values()) {
@@ -722,7 +722,9 @@ function build() {
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     // old estimated debt before June (Qarzi karaba). Rawezh, 4 Dec 2026: only green in the old sheet means paid; anything else is owed
     // unless the cash book shows the payment (the cash book wins). OLD_WAIVED: debts the team decided not to charge.
-    const od = (D.oldDebt || []).find(x => x.unit === u.id);
+    const od0 = (D.oldDebt || []).find(x => x.unit === u.id), odo = (cfg.oldDebtOverride || {})[u.id];
+    const od = od0 && odo != null ? {...od0, amount:odo, cut:od0.amount} : od0;
+    if (od && od.cut) u.issues.push({kind:'Old electricity debt', text:t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od.cut), b:fmt(od.amount)})});
     if (od) el.old = OLD_WAIVED[u.id] ? {status:'waived', exp:od.amount, kwh:null, by:[], est:true, why:OLD_WAIVED[u.id]}
       : {status:od.status === 'paid' ? 'sheet' : 'due', exp:od.amount, kwh:null, by:[], est:true};
     for (const t of etx) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }

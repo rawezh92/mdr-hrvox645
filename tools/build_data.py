@@ -162,6 +162,18 @@ if os.path.exists(SM):
             for x in row[1:10]:
                 rgb = x.fill.fgColor.rgb if isinstance(x.fill.fgColor.rgb, str) else None
                 if rgb in ST: smart[f'{pre}{f}{x.column - 1:02d}'] = ST[rgb]
+# Payments and debt changes Rawezh gave in chat that are not in the cash book yet (kept in the encrypted data, not the public code).
+# Each is flagged on the site so it is not entered twice.
+MANUAL = [
+    # B1107, 5 Dec 2026: paid $100 = 167,000 IQD (rate 1,670). Covers Oct+Nov service fee and the old debt, which the team cut from 60,000 to 30,000.
+    # The 200 short is written off (1,000 rule). Aug+Sep fees were already paid. Approved by Rawezh in chat.
+    dict(unit='B1107', date='2026-12-05', cat='Service fee', inc=137200, months=['2026-10', '2026-11'], desc='$100 (167,000 IQD) part 1: service fee Oct + Nov'),
+    dict(unit='B1107', date='2026-12-05', cat='Electricity', inc=29800, months=['old'], writeOff=200, desc='$100 (167,000 IQD) part 2: old debt before June (cut to 30,000)'),
+]
+for i, m in enumerate(MANUAL):
+    tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note='Told by Rawezh in chat, 5 Dec 2026; not in the cash book yet. Do not enter it again.',
+        dir='In', exp=0, allMonths=False, flags='recorded from chat, not yet in the cash book', **m))
+config['oldDebtOverride'] = {'B1107': 30000}   # team decision, 5 Dec 2026
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
