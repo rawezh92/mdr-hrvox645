@@ -622,6 +622,16 @@ function closeView(v) {
    Electricity only for now; the office service fee is not decided yet (Rawezh, 5 Dec 2026).
    Shops are matched by owner name because the shop numbers in the file change between sheets. */
 const bizKey = o => String(o || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const BIZ_CAT = 'Ground-floor businesses (aqarat)';
+const shopKey = x => normDigits(x).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const bizName = b => `${b.owner || t('Shop')} (${t('shop')} ${[...b.shops].join(', ')})`;
+// find a business shop from what was typed: owner name, "Owner (shop 10)", or the shop number (10, C10, G10)
+function bizFind(q, list) {
+  const raw = String(q || '').trim(); if (!raw || !(D.biz || []).length) return null;
+  list = list || bizModel().list; const k = bizKey(raw), sk = shopKey(raw);
+  return list.find(b => bizName(b) === raw || b.key === k) || (sk ? list.find(b => [...b.shops].some(x => [shopKey(x), 'C' + shopKey(x), 'G' + shopKey(x)].includes(sk))) : null)
+    || (k.length >= 4 ? list.find(b => b.key.includes(k)) : null);
+}
 function bizModel() {
   const rows = (D.biz || []).slice(), by = new Map(), order = [...new Set(rows.map(r => r.sheet))];
   for (const r of rows) { const k = bizKey(r.owner) || 'shop ' + r.shop; if (!by.has(k)) by.set(k, {key:k, owner:r.owner, shops:new Set(), rows:[], flags:[]}); const b = by.get(k); if (r.shop) b.shops.add(r.shop); b.rows.push(r); }
@@ -644,7 +654,8 @@ function bizModel() {
     b.paidSheet = b.rows.filter(r => r.paid).reduce((a, r) => a + (r.bill || 0), 0);
     b.kwh = b.rows.reduce((a, r) => a + (r.kwh || 0), 0);
     const nm = bizKey(b.owner);   // whole owner name must appear ("aqarat" or "zone" alone would match the wrong shop)
-    b.cash = nm.length > 3 ? pay.filter(x => x.inc && bizKey(x.desc + ' ' + (x.note || '')).includes(nm)) : [];
+    b.cash = pay.filter(x => x.inc && (x.biz ? x.biz === b.key : nm.length > 3 && bizKey(x.desc + ' ' + (x.note || '')).includes(nm)));
+    for (const r of b.rows) r.paidBy = b.cash.filter(x => (x.bizSheets || []).includes(r.sheet)).map(x => x.receipt || x.id);
     b.cashIn = b.cash.reduce((a, x) => a + x.inc, 0);
     b.owed = Math.max(0, b.billed - b.paidSheet - b.cashIn);
     if (b.cashIn && !b.billed) b.flags.push(t('Cash book shows {x} IQD from this shop, but no electricity was used. What was it for?', {x:fmt(b.cashIn)}));
@@ -662,13 +673,13 @@ function bizView(v, arg) {
   const B = bizModel();
   if (arg) {
     const b = B.list.find(x => x.key === arg); if (!b) { location.hash = '#/biz'; return; }
-    v.append(h(`<div class="head"><div><a href="#/biz" class="small">← ${t('Business area')}</a><h1>${esc(b.owner || '—')}</h1><p>${t('Shop')} ${esc([...b.shops].join(', ') || '—')} · ${t('Electricity at {r} IQD per kWh (flat, from the file)', {r:b.rows[0].rate})}</p></div></div>`));
+    v.append(h(`<div class="head"><div><a href="#/biz" class="small">← ${t('Business area')}</a><h1>${esc(b.owner || '—')}</h1><p>${t('Shop')} ${esc([...b.shops].join(', ') || '—')} · ${t('Electricity at {r} IQD per kWh (flat, from the file)', {r:b.rows[0].rate})}</p></div><div class="toolbar"><a class="btn primary sm" href="#/entry/${encodeURIComponent(bizName(b))}">${t('Record payment')}</a></div></div>`));
     v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('Electricity billed')}</div><div class="value">${fmt(b.billed)}<small>IQD</small></div><div class="sub">${fmt1(b.kwh)} kWh</div></div>
       <div class="card kpi"><div class="label">${t('Paid')}</div><div class="value">${fmt(b.paidSheet + b.cashIn)}<small>IQD</small></div><div class="sub">${t('green in the sheet {a} · cash book {b}', {a:fmt(b.paidSheet), b:fmt(b.cashIn)})}</div></div>
       <div class="card kpi"><div class="label">${t('Electricity owed')}</div><div class="value" style="${b.owed ? 'color:var(--bad-text)' : ''}">${fmt(b.owed)}<small>IQD</small></div><div class="sub">${t('Service fee: not decided yet')}</div></div></div>`));
     if (b.flags.length) v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('To check')}</h2><ul class="flag-list">${b.flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`));
     v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Meter readings')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Sheet')}</th><th>${t('Shop')}</th><th>${t('From')}</th><th>${t('To')}</th><th class="n">${t('Previous')}</th><th class="n">${t('Current')}</th><th class="n">kWh</th><th class="n">${t('Bill')}</th><th>${t('Status')}</th></tr></thead><tbody>
-      ${b.rows.map(r => `<tr><td>${esc(r.sheet)}</td><td>${esc(r.shop || '—')}</td><td>${esc(r.fromD || '—')}</td><td>${esc(r.toD || '—')}</td><td class="n">${fmt1(r.prev)}</td><td class="n">${fmt1(r.cur)}</td><td class="n">${fmt1(r.kwh)}</td><td class="n">${r.bill == null ? '—' : fmt(r.bill)}</td><td>${r.cur == null ? '<span class="pill">' + t('no reading') + '</span>' : r.paid ? '<span class="pill good">' + t('paid (green)') + '</span>' : r.bill ? '<span class="pill bad">' + t('not marked paid') + '</span>' : ''}</td></tr>`).join('')}
+      ${b.rows.map(r => `<tr><td>${esc(r.sheet)}</td><td>${esc(r.shop || '—')}</td><td>${esc(r.fromD || '—')}</td><td>${esc(r.toD || '—')}</td><td class="n">${fmt1(r.prev)}</td><td class="n">${fmt1(r.cur)}</td><td class="n">${fmt1(r.kwh)}</td><td class="n">${r.bill == null ? '—' : fmt(r.bill)}</td><td>${r.cur == null ? '<span class="pill">' + t('no reading') + '</span>' : r.paid ? '<span class="pill good">' + t('paid (green)') + '</span>' : r.paidBy && r.paidBy.length ? '<span class="pill good">' + t('paid, receipt {r}', {r:esc(r.paidBy.join(', '))}) + '</span>' : r.bill ? '<span class="pill bad">' + t('not marked paid') + '</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div></div>`));
     if (b.cash.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Cash book')}</h2><div class="tbl-wrap"><table><tbody>${b.cash.map(x => `<tr><td>${esc(x.date)}</td><td>${descCell(x.desc)}</td><td class="n">${fmt(x.inc)}</td></tr>`).join('')}</tbody></table></div></div>`));
     return;
@@ -1383,17 +1394,22 @@ function quickFind(q) {
     else if (q.length >= 3 && u.stickers.some(s => normTxt(s.plate).replace(/\s/g, '').includes(q.replace(/\s/g, '')))) score = 40;
     if (score) out.push([score, u]);
   }
+  if ((D.biz || []).length) { const sk = shopKey(q), k = bizKey(q);
+    for (const b of bizModel().list) { const sh = [...b.shops].map(shopKey);
+      const sc = sh.some(x => [x, 'C' + x, 'G' + x].includes(sk)) ? 95 : q.length >= 2 && b.key.includes(k) ? 52 : 0;
+      if (sc) out.push([sc, {biz:b, id:bizName(b)}]); } }
   return out.sort((a, b) => b[0] - a[0] || a[1].id.localeCompare(b[1].id, 'en', {numeric:true})).slice(0, 10).map(x => x[1]);
 }
 (() => {
   const inp = $('#qs'), list = $('#qsList'); if (!inp) return;
   let hits = [], sel = 0;
   const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
-  const go = u => { if (!u) return; close(); inp.value = ''; inp.blur(); location.hash = '#/unit/' + u.id; };
+  const go = u => { if (!u) return; close(); inp.value = ''; inp.blur(); location.hash = u.biz ? '#/biz/' + encodeURIComponent(u.biz.key) : '#/unit/' + u.id; };
   const draw = () => {
     hits = quickFind(inp.value); sel = 0;
     if (!inp.value.trim()) return close();
     list.innerHTML = hits.length ? hits.map((u, i) => {
+      if (u.biz) return `<a href="#/biz/${encodeURIComponent(u.biz.key)}" role="option" data-i="${i}" class="${i === sel ? 'on' : ''}"><b>${esc([...u.biz.shops].join(', '))}</b><span class="who"><span>${esc(u.biz.owner || '—')}</span><small>${t('Business area')}</small></span>${u.biz.owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(u.biz.owed)})}</span>` : `<span class="pill good">${t('Paid up')}</span>`}</a>`;
       const owed = (u.billable ? u.svcOwed : 0) + Math.max(0, u.elecBal);
       const tag = u.special ? `<span class="pill info">${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}</span>` : owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(owed)})}</span>` : u.lived ? `<span class="pill good">${t('Paid up')}</span>` : `<span class="pill">${t('Not lived in')}</span>`;
       return `<a href="#/unit/${u.id}" role="option" data-i="${i}" class="${i === sel ? 'on' : ''}"><b>${u.id}</b><span class="who"><span class="rtl">${esc(u.resident || '—')}</span><small>${esc(u.phone || '')}${u.stickers.length ? ' · ' + esc(u.stickers.map(s => s.plate).filter(Boolean).join(', ')) : ''}</small></span>${tag}</a>`;
@@ -1712,6 +1728,7 @@ function xlsx(rows, name, sheet) {
 function entry(v, preUnit) {
   const cats = [...new Set([...D.transactions.map(t => t.cat), 'HD Box', 'Entrance smart card'])].filter(c => !/carry-over/.test(c)).sort();
   const unitIds = M.unitList.filter(u => u.sold !== 'Admin floor').map(u => u.id);
+  const BZ = (D.biz || []).length ? bizModel().list : [];
   const dm = mRange('2026-08', addM(todayISO().slice(0,7), 2));
   v.append(h(`<div class="head"><div><h1>New entry</h1><p>${t('Type each receipt as it happens; it is counted straight away.')} ${SYNC ? t('Entries are encrypted and saved online, so every device sees them.') : t('Entries live only in this browser. Download them before you leave.')}</p></div><div class="toolbar">${syncPill()}</div></div>
   <div class="grid cols-2" style="align-items:start">
@@ -1719,10 +1736,11 @@ function entry(v, preUnit) {
     <div class="field full"><div id="dirSeg" class="dirpick" role="group" aria-label="Type"></div></div>
     <div class="field"><label for="fDate">${t('Date paid')}</label><div class="date-row"><input id="fDate" type="date" required value="${todayISO()}" max="${todayISO()}"><button type="button" class="btn sm" id="dToday">${t('Today')}</button><button type="button" class="btn sm" id="dYest">${t('Yesterday')}</button></div><div class="small" id="dNote"></div></div>
     <div class="field"><label for="fCat">Category</label><select id="fCat" required>${cats.map(c => `<option value="${esc(c)}" ${c === 'Service fee' ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select></div>
-    <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}</datalist><small id="unitInfo"></small></div>
+    <div class="field" id="aptField"><label for="fUnit">Apartment</label><input id="fUnit" list="unitList" autocomplete="off" placeholder="e.g. B1004" value="${esc(preUnit || '')}"><datalist id="unitList">${unitIds.map(i => `<option value="${i}">`).join('')}${BZ.map(b => `<option value="${esc(bizName(b))}" label="${esc(t('Business area'))}">`).join('')}</datalist><small id="unitInfo"></small></div>
     <div class="field" id="itemField" hidden><label for="fItem">Item</label><select id="fItem"></select></div>
     <div class="field" id="qtyField" hidden><label for="fQty" id="fQtyLab">Quantity</label><input id="fQty" inputmode="decimal" autocomplete="off" value="1"></div>
     <div class="field"><label for="fAmt">Amount (IQD)</label><input id="fAmt" inputmode="numeric" required placeholder="0" autocomplete="off"><small id="amtHint"></small></div>
+    <div class="field full" id="bizField" hidden><label>${t('Electricity bills paid for')}</label><div class="chips" id="fBiz"></div><small>${t('Tick every bill this payment covers. Bills already paid are crossed out.')}</small></div>
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
     <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
     <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option>Cash</option><option>FIB</option><option>Other transfer</option></select></div>
@@ -1760,14 +1778,26 @@ function entry(v, preUnit) {
       + (isEl && !u ? `<small class="faint">${t('Enter the apartment to see its meter bills.')}</small>` : '');
     const au = f('allUnpaid'); if (au) au.onclick = () => { $$('#fMonths input', v).forEach(i => { if (u.elecUnpaidMonths.includes(i.value) ) i.checked = true; }); update(); };
   }
+  const bizOf = () => M.units.get(f('fUnit').value.trim().toUpperCase()) ? null : bizFind(f('fUnit').value, BZ);
+  const bizSel = () => $$('#fBiz input:checked', v).map(i => i.value);
+  function drawBiz(b) {
+    const keep = new Set(bizSel());
+    f('fBiz').innerHTML = b.rows.filter(r => r.bill > 0).map(r => { const pd = r.paid || (r.paidBy || []).length;
+      return `<label class="${pd ? 'paid' : ''}"><input type="checkbox" value="${esc(r.sheet)}" ${keep.has(r.sheet) ? 'checked' : ''}>${esc(r.fromD || '?')} → ${esc(r.toD || '?')}<small class="chip-amt">${fmt(r.bill)}</small></label>`; }).join('');
+  }
+  let lastBiz = null;
   function update() {
+    const bz = dir === 'In' ? bizOf() : null;
+    if (bz && bz !== lastBiz) f('fCat').value = BIZ_CAT;   // a business shop pays its electricity under the business category
+    if (bz !== lastBiz) f('fBiz').innerHTML = ''; lastBiz = bz;
+    f('bizField').hidden = !(bz && f('fCat').value === BIZ_CAT); if (!f('bizField').hidden) drawBiz(bz);
     const cat = f('fCat').value, uid = f('fUnit').value.trim().toUpperCase(), u = M.units.get(uid);
     const needsUnit = dir === 'In' && UNIT_CATS.includes(cat);
     f('monField').hidden = !(dir === 'In' && (cat === 'Service fee' || cat === 'Electricity'));
     f('fWhoLab').textContent = t(dir === 'In' ? 'Received from' : 'Paid to');
-    if (!f('fWho').dataset.touched) f('fWho').value = dir === 'In' && u && u.resident ? u.resident : '';
-    f('aptField').querySelector('label').textContent = t(needsUnit ? 'Apartment' : 'Apartment (optional)');
-    f('unitInfo').innerHTML = u ? `<span class="rtl">${esc(u.resident || t('no resident on file'))}</span>${u.billable ? ' · ' + t('owes {x} service', {x:fmt(u.svcOwed)}) : ''}${u.elecBal > 0 ? ' · ' + t('{x} electricity', {x:fmt(u.elecBal)}) : ''}` : uid ? `<span style="color:var(--bad-text)">${t('Not a known apartment')}</span>` : '';
+    if (!f('fWho').dataset.touched) f('fWho').value = dir === 'In' && u && u.resident ? u.resident : bz ? bz.owner || '' : '';
+    f('aptField').querySelector('label').textContent = t(needsUnit ? 'Apartment or shop' : 'Apartment or shop (optional)');
+    f('unitInfo').innerHTML = bz ? `${t('Business area')} · <b>${esc(bz.owner || '—')}</b> · ${t('shop')} ${esc([...bz.shops].join(', '))}${bz.owed > 0 ? ' · ' + t('{x} electricity not marked paid', {x:fmt(bz.owed)}) : ''}` : u ? `<span class="rtl">${esc(u.resident || t('no resident on file'))}</span>${u.billable ? ' · ' + t('owes {x} service', {x:fmt(u.svcOwed)}) : ''}${u.elecBal > 0 ? ' · ' + t('{x} electricity', {x:fmt(u.elecBal)}) : ''}` : uid ? `<span style="color:var(--bad-text)">${t('Not a known apartment')}</span>` : '';
     const ms = selMonths();
     let hint = '';
     // price-list items: sticker, LPG per m³, HD box
@@ -1778,7 +1808,7 @@ function entry(v, preUnit) {
       const opts = items.map(([k, x]) => [k, t(x.label) + ' · ' + (x.base ? fmt(priceOn(x.base, f('fDate').value)) + ' + ' + fmt(priceOn(x.per, f('fDate').value)) + '/' + t('m³') : fmt(priceOn(k, f('fDate').value))) + ' ' + t('IQD')]).concat(['HD Box', 'Car sticker', 'EV charging card', 'Entrance smart card'].includes(cat) ? [] : [['', t('Other (card, etc.)')]]);
       f('fItem').innerHTML = opts.map(([k, l]) => `<option value="${k}" ${k === keepItem ? 'selected' : ''}>${esc(l)}</option>`).join('');
     }
-    const item = items.length && f('fItem').value ? f('fItem').value : null;
+    const item = items.length && f('fItem').value ? f('fItem').value : null, bs = bz && !f('bizField').hidden ? bizSel() : [];
     f('qtyField').hidden = !item;
     if (item) f('fQtyLab').textContent = t('How many?') + ' (' + t(PRICES[item].unit) + ')';
     if (item) {
@@ -1786,6 +1816,9 @@ function entry(v, preUnit) {
       hint = (PRICES[item].base ? fmt(priceOn(PRICES[item].base, f('fDate').value)) + ' + ' : '') + t('{q} × {p} = {x} IQD', {q:qty, p:fmt(price), x:fmt(exp)});
       f('fAmt').dataset.exp = exp || '';
       if (!f('fAmt').dataset.touched && exp) f('fAmt').value = exp;
+    } else if (bs.length) {
+      const exp = bz.rows.filter(r => bs.includes(r.sheet)).reduce((a, r) => a + (r.bill || 0), 0);
+      hint = t('Bills ticked: {x} IQD', {x:fmt(exp)}); f('fAmt').dataset.exp = exp;
     } else
     if (u && cat === 'Service fee' && ms.length) {
       const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
@@ -1800,7 +1833,8 @@ function entry(v, preUnit) {
     f('amtHint').textContent = hint;
     if (!f('fDesc').dataset.touched) {
       const short = item ? PRICES[item].ku(+String(f('fQty').value).replace(',', '.') || 1) : {'Service fee':'خزمەتگوزاری', 'Electricity':'کارەبا', 'LPG gas & gas card':'LPG', 'Car sticker':'ستیکەری ئۆتۆمبێل', 'EV charging card':'کارتی شەحنی ئۆتۆمبێل', 'Entrance smart card':'کارتی زیرەکی چوونەژوورەوە'}[cat] || KU(cat);
-      f('fDesc').value = dir === 'In' ? `${short}${!f('monField').hidden && ms.length ? ' مانگی ' + ms.map(m => m === 'old' ? 'قەرزی کۆن' : kd(+m.slice(5))).join('+') : ''}${uid ? ' بۆ ' + uid : ''}` : '';
+      f('fDesc').value = bz ? `کارەبای ${bz.owner || ''} (شۆپ ${[...bz.shops].join(', ')})${bs.length ? ' ' + bz.rows.filter(r => bs.includes(r.sheet)).map(r => (r.fromD || '?') + ' → ' + (r.toD || '?')).join(' + ') : ''}`
+        : dir === 'In' ? `${short}${!f('monField').hidden && ms.length ? ' مانگی ' + ms.map(m => m === 'old' ? 'قەرزی کۆن' : kd(+m.slice(5))).join('+') : ''}${uid ? ' بۆ ' + uid : ''}` : '';
     }
     drawMonths(); validate(false);
   }
@@ -1811,7 +1845,11 @@ function entry(v, preUnit) {
     if (strict && !(amt > 0)) out.push(['bad', t('Enter an amount greater than zero.'), 'block']);
     if (amt && amt % 250) out.push(['warn', t('Amount is not a multiple of 250 IQD. Check for a typo.')]);
     if (amt > 5e6) out.push(['warn', t('That is {x} IQD. Check the number of zeros.', {x:fmt(amt)})]);
-    if (dir === 'In' && UNIT_CATS.includes(cat) && !u) out.push([strict ? 'bad' : 'warn', uid ? t('{u} is not a known apartment.', {u:uid}) : t('Enter the apartment: income for this category must name one.'), 'block']);
+    const bz = dir === 'In' ? bizOf() : null;
+    if (bz && !f('bizField').hidden && !bizSel().length) out.push([strict ? 'bad' : 'warn', t('Tick the bill(s) this payment covers.'), 'block']);
+    if (bz && !f('bizField').hidden) { const dupB = bz.rows.filter(r => bizSel().includes(r.sheet) && (r.paid || (r.paidBy || []).length));
+      if (dupB.length) out.push(['bad', t('{u} already paid the bill for {m}. Check before saving: this would be a double payment.', {u:bz.owner, m:dupB.map(r => r.fromD + ' → ' + r.toD).join(', ')}), 'dup']); }
+    if (dir === 'In' && UNIT_CATS.includes(cat) && !u && !bz) out.push([strict ? 'bad' : 'warn', uid ? t('{u} is not a known apartment.', {u:uid}) : t('Enter the apartment: income for this category must name one.'), 'block']);
     if (!f('monField').hidden && !ms.length) out.push([strict ? 'bad' : 'warn', t('Tick the month(s) this payment covers.'), 'block']);
     if (u && ms.length) {
       const dup = ms.filter(m => cat === 'Service fee' ? u.svc[m] && u.svc[m].status !== 'due' : u.tx.some(t => t.cat === cat && (t.months || []).includes(m)));
@@ -1832,7 +1870,7 @@ function entry(v, preUnit) {
     if (u && !u.lived && u.sold !== 'Yes') out.push(['warn', t('{u} is not on the sales list. Check the apartment number.', {u:u.id})]);
     f('fMsgs').innerHTML = out.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
     const writeOff = out.some(o => o[2] === 'wo') ? exp - amt : 0;
-    return {writeOff, ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
+    return {bz, writeOff, ok:!out.some(o => o[0] === 'bad' && o[2] === 'block'), warns:out.filter(o => o[0] !== 'good').map(o => o[1]), serious:out.filter(o => ['dup','high','rec'].includes(o[2])).map(o => o[1]), amt, u, uid, ms, cat};
   }
   ['fCat','fUnit','fAmt','fRec','fQty','fItem','fDate'].forEach(id => f(id).addEventListener('input', update));
   const dNote = () => { const d = f('fDate').value; f('dNote').innerHTML = d && d !== todayISO() ? `<span class="pill warn">${t('Earlier date: counted on {d} in Reports', {d:esc(d)})}</span>` : ''; };
@@ -1841,6 +1879,7 @@ function entry(v, preUnit) {
   f('fDate').addEventListener('input', dNote); f('fDate').addEventListener('change', dNote);
   f('fAmt').addEventListener('input', () => { f('fAmt').dataset.touched = '1'; });
   f('fMonths').addEventListener('change', update);
+  f('fBiz').addEventListener('change', update);
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
   f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
   f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); dNote(); update(); }));
@@ -1854,7 +1893,7 @@ function entry(v, preUnit) {
     const recNo = f('fRec').value.trim() || await nextReceiptNo();
     sv.disabled = false;
     const all = entries();
-    all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : (r.uid || null),
+    all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : r.bz ? null : (r.uid || null), biz:r.bz ? r.bz.key : null, bizSheets:r.bz && !f('bizField').hidden ? bizSel() : null,
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
       item:f('itemField').hidden ? null : (f('fItem').value || null), qty:f('qtyField').hidden ? null : +String(f('fQty').value).replace(',', '.') || null, receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     const saved = all[all.length - 1];
