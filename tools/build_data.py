@@ -62,21 +62,22 @@ for u in units:
     if u['id'] in FIX: u.update(FIX[u['id']])
 # Building B contact list (4 handwritten pages, Rawezh, 8 Dec 2026): owner from the sale list, tenant, phone. Read from the file so
 # personal data stays out of the code. A newer phone becomes the main one; the older one is kept and shown.
-CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Building B contacts (floors 2-10).xlsx')
+CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Building B contacts.xlsx')
 if os.path.exists(CONTACTS):
     UB = {u['id']: u for u in units}
     for r in openpyxl.load_workbook(CONTACTS, data_only=True).active.iter_rows(min_row=2, values_only=True):
         if not r[0] or r[0] not in UB: continue
         u = UB[r[0]]; owner, tenant, ph = r[1], r[2], str(r[3] or '').strip()
-        u['owner'] = owner; u['tenant'] = tenant if tenant and tenant != owner else None
+        if owner: u['owner'] = owner
+        u['tenant'] = tenant if tenant and tenant != owner else None
         if not u.get('resident') and 'VIP' not in str(u.get('sold') or ''): u['resident'] = u['tenant'] or owner
         if len(r) > 7 and r[7] and u['tenant']: u['resident'] = u['tenant']   # name corrected by Rawezh
         if u['tenant'] and not u.get('ownerTenant'): u['ownerTenant'] = 'Tenant'
         dig = re.sub(r'\D', '', ph)
-        ok = ph.startswith('+') or len(dig) == 11
+        ok = '?' not in ph and (ph.startswith('+') or len(dig) == 11)
         new = ph if ph.startswith('+') else dig.lstrip('0')
         if ph and ok and new != str(u.get('phone') or ''):
-            if u.get('phone'): u['phoneOld'] = u['phone']
+            if u.get('phone') and re.sub(r'\D', '', str(u['phone'])) != dig.lstrip('0'): u['phoneOld'] = u['phone']
             u['phone'] = new
         elif ph and not ok: u['phoneList'] = ph
         if r[6]: u['contactCheck'] = r[6]
