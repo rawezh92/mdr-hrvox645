@@ -284,7 +284,7 @@ async function migrateChat() {
       const receipt = x.receipt || await nextReceiptNo();   // the paper receipt number when the sheet has one
       const e = {date:x.date, cat:x.cat, dir:x.dir || 'In', inc:+x.inc || 0, exp:+x.exp || 0, unit:x.unit || null, months:x.months || [], desc:x.desc || x.cat, note:(x.flags === 'from the December cash sheet' ? x.note : null) || t('Sent in chat'),
         item:x.item || null, qty:x.qty || null, receipt:receipt || null, writeOff:x.writeOff || null, party:x.party || null, warn:null, by:x.by || 'Rawezh',
-        biz:x.biz || null, bizSheets:x.bizSheets || null,
+        biz:x.biz || null, bizSheets:x.bizSheets || null, exact:x.exact || null,
         saved:x.at && x.at.length > 10 ? new Date(x.at).toISOString() : x.at || x.date, src:key};   // no time on the sheet: keep only the date
       const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id;
       ENTRIES.push(e); MIGR.add(key);
@@ -659,6 +659,9 @@ function bizModel() {
     for (const r of b.rows) r.paidBy = b.cash.filter(x => (x.bizSheets || []).includes(r.sheet)).map(x => x.receipt || x.id);
     b.cashIn = b.cash.reduce((a, x) => a + x.inc, 0);
     b.owed = Math.max(0, b.billed - b.paidSheet - b.cashIn);
+    const tick = b.cash.filter(x => (x.bizSheets || []).length), named = b.rows.filter(r => tick.some(x => x.bizSheets.includes(r.sheet))).reduce((a, r) => a + (r.bill || 0), 0);
+    const extra = tick.reduce((a, x) => a + x.inc, 0) - named;
+    if (tick.length && extra > WRITE_OFF_MAX) b.flags.push(t('Paid {x} IQD more than the bills the receipt names ({b}).', {x:fmt(extra), b:fmt(named)}) + ((D.config.elecExtraWhy || {})[b.key] ? ' ' + D.config.elecExtraWhy[b.key] : ''));
     if (b.cashIn && !b.billed) b.flags.push(t('Cash book shows {x} IQD from this shop, but no electricity was used. What was it for?', {x:fmt(b.cashIn)}));
   }
   const list = [...by.values()];
@@ -726,7 +729,7 @@ function activityList() {
   for (const c of D.config.charges || [])
     ev.push({at:c.at || c.date, by:c.by || t('Rawezh (in chat)'), ic:'⏳', cls:'out', html:`${ua(c.unit)} ${t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:esc(t(c.cat)), d:c.date, x:fmt(c.amount)})}${c.who ? ' (' + esc(c.who) + ')' : ''}`});
   for (const [u, sw] of Object.entries(D.config.svcWaive || {}))
-    ev.push({at:sw.at || sw.date, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t('Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
+    ev.push({at:sw.at || sw.date, by:t('Rawezh (in chat)'), ic:'✂', cls:'cut', html:`${ua(u)} ${t(sw.svcOnly ? 'Service fees before {m} are not charged.' : 'Service fees, electricity and old debt before {m} are not charged.', {m:esc(mLabel(sw.before))})}`});
   for (const [u, ee] of Object.entries(D.config.elecEst || {}))
     ev.push({at:ee.at || ee.date, by:t('Rawezh (in chat)'), ic:'⚡', cls:'cut', html:`${ua(u)} ${t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:esc(ee.months.map(mLabel).join(', ')), x:fmt(ee.amount)})}`});
   for (const [u, ec] of Object.entries(D.config.elecCredit || {}))
@@ -1010,7 +1013,7 @@ function build() {
     const sw = (cfg.svcWaive || {})[u.id];   // months the team forgave (Rawezh, 5 Dec 2026)
     if (sw && (!u.feeStart || u.feeStart < sw.before + '-01')) u.feeStart = sw.before + '-01';
     if (sw) { for (const m of Object.keys(st)) if (m < sw.before && st[m].status === 'due') { delete st[m]; const i = due.indexOf(m); if (i >= 0) due.splice(i, 1); }   // removed from the page (Rawezh, 5 Dec 2026)
-      u.issues.push({kind:'Forgiven by the team', text:t('Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
+      u.issues.push({kind:'Forgiven by the team', text:t(sw.svcOnly ? 'Service fees before {m} are not charged.' : 'Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
     if (ec) for (const m of ec.fromMonths || []) if (st[m]) { st[m].status = 'moved'; st[m].exp = 0; }
     u.svc = st; u.svcDue = due;
@@ -1033,6 +1036,8 @@ function build() {
         if (f && !el[m]) el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
       }
     }
+    for (const f of (cfg.elecForce || {})[u.id] || []) if (!el[f.month]) el[f.month] = {status:'due', exp:f.bill, kwh:f.kwh, by:[], forced:true};
+    if ((cfg.elecForce || {})[u.id]) u.issues.push({kind:'Billed by team decision', text:t('{m}: whole-meter readings billed on the team\'s decision (Rawezh, 8 Dec 2026).', {m:cfg.elecForce[u.id].map(f => mLabel(f.month) + ' ' + fmt(f.bill)).join(', ')})});
     const ee = (cfg.elecEst || {})[u.id];   // agreed estimate per month, replaces the meter bill (Rawezh, 5 Dec 2026)
     if (ee) { for (const m of ee.months) el[m] = {status:'due', exp:ee.amount, kwh:null, by:[], est:true};
       u.issues.push({kind:'Estimated electricity', text:t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:ee.months.map(mLabel).join(', '), x:fmt(ee.amount)}) + (ee.why ? ' ' + ee.why : '')}); }
@@ -1050,9 +1055,18 @@ function build() {
     // a cash book line with no amount never marks a bill paid; it is only flagged (B1804 #222, Rawezh, 5 Dec 2026)
     for (const z of etx) if (!(+z.inc > 0) && ((z.months || []).length || z.allMonths)) u.issues.push({kind:'Not in the cash book', bad:true, text:t('Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.', {id:z.id, d:z.date || '?'})});
     for (const t of etx.filter(x => +x.inc > 0)) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
+    const xWhy = (cfg.elecExtraWhy || {})[u.id] || ''; const tr = t;
+    for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && !x.months.some(m => el[m])))
+      u.issues.push({kind:'Paid more than billed', text:t('Receipt {r} ({d}): {x} IQD electricity for {m}, but there is no meter bill on file for that.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:z.months.map(mLabel).join(', ')}) + (xWhy ? ' ' + xWhy : '')});
     for (const t of etx) {
       if (t.months && t.months.length) continue;
       if (!(+t.inc > 0)) continue;
+      if (t.exact) { let left = +t.inc;
+        for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
+          if (left <= 0) break; const x = el[m], use = Math.min(left, x.exp); left -= use; x.by.push(t.id);
+          if (use === x.exp) x.status = 'paid'; else { x.was = x.exp; x.exp -= use; x.cr = use; } }
+        if (left > WRITE_OFF_MAX) u.issues.push({kind:'Paid more than billed', text:tr('Receipt {r} ({d}): {x} IQD more than the electricity bills on file.', {r:t.receipt || t.id, d:t.date, x:fmt(left)}) + (xWhy ? ' ' + xWhy : '')});
+        continue; }
       if (t.allMonths && !t.inc) { for (const m of Object.keys(el)) if (m <= (t.date || '').slice(0,7) && el[m].status === 'due') { el[m].status = 'inferred'; el[m].by.push(t.id); } continue; }
       const open = Object.keys(el).filter(m => m <= (t.date || '9').slice(0,7) && el[m].status === 'due');
       const kw = /(\d+(?:\.\d+)?)\s*kw/i.exec(t.desc || '');   // e.g. "340.3KW" names the bill it pays
@@ -1067,7 +1081,7 @@ function build() {
       }
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
-    if (sw) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') delete el[m];
+    if (sw && !sw.svcOnly) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') delete el[m];
     if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
       for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
         if (left <= 0) break;
@@ -1106,6 +1120,16 @@ function build() {
       for (const c of u.charges.sort((a, b) => a.date.localeCompare(b.date))) { const use = Math.min(pool[c.cat] || 0, c.amount); pool[c.cat] = (pool[c.cat] || 0) - use; c.left = c.amount - use; } }
     u.chargesOwed = u.charges.reduce((a, c) => a + (c.left || 0), 0);
     for (const c of u.charges) if (c.left > 0) u.issues.push({kind:'Not paid yet', bad:true, text:t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:t(c.cat), d:c.date, x:fmt(c.left)}) + (c.who ? ' (' + c.who + ')' : '')});
+    const fs = u.feeStart || '', fd = +fs.slice(8, 10) || 1, firstF = fd >= 25 ? 0 : fd >= 13 ? 0.5 : 1;
+    for (const z of u.tx.filter(x => (x.local || x.flags === 'from the December cash sheet') && +x.inc > 0)) {
+      let exp = 0;
+      if (z.cat === 'Service fee' && (z.months || []).length) exp = z.months.reduce((a, m) => a + Math.round((st[m] ? st[m].exp : 0) * (m === fs.slice(0, 7) ? firstF : 1)), 0);
+      else if (z.item && PRICES[z.item]) exp = itemTotal(z.item, +z.qty || 1, z.date);
+      if (!exp) continue;
+      const tag = (z.months || []).length ? z.months.map(mShort).join('+') : t(z.cat);
+      if (+z.inc < exp - WRITE_OFF_MAX) u.issues.push({kind:'Paid less', text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the fee table says {e}. {g} IQD less (discount or deduction).', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(exp - z.inc)})});
+      else if (z.item && +z.inc > exp + WRITE_OFF_MAX) u.issues.push({kind:'Paid more than the price list', bad:true, text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the price list says {e}. {g} IQD more: check what else was sold.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(z.inc - exp)})});
+    }
     u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed;
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));

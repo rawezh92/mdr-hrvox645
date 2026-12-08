@@ -220,12 +220,11 @@ DEC_SKIP = {'Services': {268, 283}, 'Electricity': {268, 273, 278, 281, 285, 254
 DEC_NOTE = {
     ('Services', 2005): 'Changing the door lock (filed under service fees in the sheet).',
     ('Services', 207): 'Worker for cleaning the apartment (filed under service fees in the sheet). B207 is a VIP guest room.',
-    ('Services', 1905): 'Only 2 weeks of service; the sheet gives no month, so no month is marked paid. Asked Rawezh which month.',
-    ('LPG', 1706): '3 m³ at 7,000 is 21,000; 18,000 was taken (old 6,000 price?). Asked Rawezh.',
+    ('Services', 1905): 'Only 2 weeks of service: one week in November and one in December; the apartment is empty now (Rawezh, 8 Dec 2026).',
     ('LPG', 1805): '5 m³ at 7,000 is 35,000; 75,000 was taken (gas card + 5 m³?). Asked Rawezh.',
-    ('Electricity', 1107): 'C1107: the November meter bill on file is 0 kWh. Asked Rawezh.',
-    ('Electricity', 303): 'No meter bills on file for B303, so this is not matched to a bill yet. Asked Rawezh.',
-    ('Electricity', 1102): 'Bills on file since the receive date add up to 88,844. Asked Rawezh.',
+    ('Electricity', 1107): 'C1107: the 1 Dec meter reading (192.7) is the same as the 1 Nov one, so the November bill is 0. Needs a new reading.',
+    ('Electricity', 303): 'No meter readings on file for B303. Rawezh, 8 Dec 2026: may be an estimate for months without a meter.',
+    ('Electricity', 1102): 'Bills on file since the receive date add up to 88,844. Rawezh, 8 Dec 2026: may cover 2 months without a meter.',
 }
 CAT_OUT = {'Maintenance': 'Office, equipment & supplies', 'Gas': 'LPG gas & gas card'}
 def dec_rows():
@@ -242,7 +241,7 @@ def dec_rows():
             if sheet == 'Cash out':
                 what, to, cat, amt, rec, by, note = r[2], r[3], r[4], r[5], r[6], r[7], r[8]
                 if not amt: continue
-                c = CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
+                c = CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') or 'dinner' in str(what or '').lower() or 'خواردن' in str(what or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
                 out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
                     desc=' · '.join(str(x).strip() for x in (what, note) if x) or c, sheetName=sheet)); continue
             b, u, name = str(r[2] or '').strip(), r[3], r[4]
@@ -256,11 +255,11 @@ def dec_rows():
             if sheet == 'Services':
                 if 'kelon' in n0: e.update(cat='Installation & small jobs', desc='گۆڕینی کیلۆنی دەرگا')
                 elif 'xawen' in n0: e.update(cat='Cleaning & laundry', desc='کرێکار بۆ خاوێنکردنەوەی شوقە')
-                else: e.update(cat='Service fee', months=ms(mo), desc='خزمەتگوزاری' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
+                else: e.update(cat='Service fee', months=ms(mo) or (['2026-11'] if unit == 'B1905' else []), desc='خزمەتگوزاری' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
             elif sheet == 'Electricity':
                 if str(u).lower().replace('-', '').lstrip('c0') == '10' and 'rost' in str(name).lower():   # Rost Valley, business area shop C10
                     e.update(unit=None, cat='Ground-floor businesses (aqarat)', biz='rost valy', bizSheets=['7', '9'], desc='کارەبای ROST VALY (شۆپ 10) هەموو مانگەکان تا 20/10/2026')
-                else: e.update(cat='Electricity', months=ms(mo), desc='کارەبا' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
+                else: e.update(cat='Electricity', months=ms(mo), exact=not ms(mo), desc='کارەبا' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
             elif sheet == 'LPG':
                 q = float(re.sub(r'[^\d.]', '', str(qty))) if qty else 1
                 k = {'LPG refill': 'lpg', 'New gas card': 'gasCard', 'Lost gas card': 'gasCardLost'}.get(item)
@@ -306,6 +305,14 @@ config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', at='2026-
    
     why='Aug + Sep service fees were charged by mistake; the 98,000 paid for them is moved to electricity')}
 # estimated electricity for months with no usable meter bill (Rawezh, 5 Dec 2026): a fixed amount per month replaces the meter bill
+# B1004, Rawezh 8 Dec 2026: bill the July and September rows too (whole-meter rows), so the debt is the 917K the team uses
+config['elecForce'] = {'B1004': [dict(month='2026-07', bill=319855, kwh=1805.3), dict(month='2026-09', bill=207508, kwh=1447.2)]}
+# payments above the bills on file: kept visible, with Rawezh's explanation (8 Dec 2026)
+config['elecExtraWhy'] = {'B1102': 'Rawezh: may cover 2 months that had no meter.', 'B303': 'Rawezh: may be an estimate for months without a meter.',
+    'rost valy': 'Rawezh: may be for an older electricity debt or a month with no meter.'}
+# B1905: the resident stayed 2 weeks (one in November, one in December) and left; service fee only for November, paid 20,000 (Rawezh, 8 Dec 2026)
+config['svcWaive']['B1905'] = dict(date='2026-12-08', at='2026-12-08T15:53:00+03:00', before='2026-11', svcOnly=True,
+    why='The resident stayed only 2 weeks (one in November, one in December) and paid 20,000. The apartment is empty now.')
 config['elecEst'] = {'B305': dict(date='2026-12-08', at='2026-12-07', months=['2026-09', '2026-10'], amount=15000,
     why='From the December cash sheet (receipt 387): "Estimated 2 months; each 15K"; the October meter row billed the whole meter'),
   'B1201': dict(date='2026-12-05', at='2026-12-05T21:09:00+03:00', months=['2026-08', '2026-09', '2026-10'], amount=25000,
