@@ -7,6 +7,11 @@ window.I18N = {
     ar: ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'],
   },
   ckb: {
+    "Owner (sale list)":"خاوەن (لیستی استلام)",
+    "Other phone":"ژمارەی تر",
+    "older":"کۆنتر",
+    "incomplete, from the contact list":"ناتەواو، لە لیستی پەیوەندی",
+    "Contact list":"لیستی پەیوەندی",
     "Service fees before {m} are not charged.":"کرێی خزمەتگوزاری پێش {m} وەرناگیرێت.",
     "Billed by team decision":"بە بڕیاری تیم وەرگیراوە",
     "{m}: whole-meter readings billed on the team's decision (Rawezh, 8 Dec 2026).":"{m}: خوێندنەوەی تەواوی مێتەر بە بڕیاری تیم حیساب کراوە (ڕەوێژ، ٨ی ١٢).",
@@ -438,6 +443,11 @@ window.I18N = {
     'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
   },
   ar: {
+    "Owner (sale list)":"المالك (قائمة الاستلام)",
+    "Other phone":"رقم آخر",
+    "older":"أقدم",
+    "incomplete, from the contact list":"ناقص، من قائمة الاتصال",
+    "Contact list":"قائمة الاتصال",
     "Service fees before {m} are not charged.":"لا تُحتسب رسوم الخدمة قبل {m}.",
     "Billed by team decision":"محتسب بقرار الفريق",
     "{m}: whole-meter readings billed on the team's decision (Rawezh, 8 Dec 2026).":"{m}: قراءات العداد الكاملة محتسبة بقرار الفريق (ريوێژ، 8 كانون الأول).",

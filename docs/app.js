@@ -1413,8 +1413,9 @@ function quickFind(q) {
     if (u.id === qid) score = 100;
     else if (/^\d+$/.test(qid) && u.id.slice(1) === qid) score = 90;
     else if (u.id.startsWith(qid)) score = 70;
-    else if (digitsOnly && (qd.length >= 4 || /^0/.test(q)) && u.phone && phoneKey(u.phone).includes(qd)) score = 60;
+    else if (digitsOnly && (qd.length >= 4 || /^0/.test(q)) && [u.phone, u.phoneOld].some(p => p && phoneKey(p).includes(qd))) score = 60;
     else if (!digitsOnly && q.length >= 2 && u.resident && normTxt(u.resident).includes(q)) score = normTxt(u.resident).startsWith(q) ? 55 : 50;
+    else if (!digitsOnly && q.length >= 2 && [u.owner, u.tenant].some(n => n && normTxt(n).includes(q))) score = 48;
     else if (!digitsOnly && q.length >= 2 && (D.config.family || {})[u.id] && D.config.family[u.id].some(n => normTxt(n).includes(q))) score = 45;
     else if (q.length >= 3 && u.stickers.some(s => normTxt(s.plate).replace(/\s/g, '').includes(q.replace(/\s/g, '')))) score = 40;
     if (score) out.push([score, u]);
@@ -1667,8 +1668,11 @@ function unitView(v, id) {
   const g = h(`<div class="grid cols-2">
     <div class="card"><h2>Resident</h2><dl class="kv">
       <dt>Name</dt><dd class="rtl">${esc(u.resident || '—')}</dd>
-      <dt>Phone</dt><dd>${u.phone ? `<a href="tel:+964${esc(String(u.phone).replace(/^0/, ''))}">${esc(u.phone)}</a>` : '—'}</dd>
+      <dt>Phone</dt><dd>${u.phone ? `<a href="tel:${/^\+/.test(u.phone) ? '' : '+964'}${esc(String(u.phone).replace(/^0/, ''))}">${esc(u.phone)}</a>` : '—'}</dd>
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
+      ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
+      ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
+      ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold / handed over</dt><dd>${esc(t(u.sold || '—'))}${u.handover ? ' · ' + u.handover : ''}</dd>
       <dt>Lived in?</dt><dd>${esc(t(u.inhabited || '—'))}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
