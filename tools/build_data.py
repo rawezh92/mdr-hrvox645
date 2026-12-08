@@ -70,6 +70,7 @@ if os.path.exists(CONTACTS):
         u = UB[r[0]]; owner, tenant, ph = r[1], r[2], str(r[3] or '').strip()
         u['owner'] = owner; u['tenant'] = tenant if tenant and tenant != owner else None
         if not u.get('resident'): u['resident'] = u['tenant'] or owner
+        if len(r) > 7 and r[7] and u['tenant']: u['resident'] = u['tenant']   # name corrected by Rawezh
         if u['tenant'] and not u.get('ownerTenant'): u['ownerTenant'] = 'Tenant'
         dig = re.sub(r'\D', '', ph)
         ok = ph.startswith('+') or len(dig) == 11
