@@ -1,4 +1,4 @@
--- Service Times: meter readings from phones (meter.html) and end-of-shift cash counts. Safe to run more than once.
+-- Service Time: meter readings from phones (meter.html) and end-of-shift cash counts. Safe to run more than once.
 -- Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 -- Readings and photos are encrypted in the phone before they are sent, so Supabase holds only unreadable text.
 create table if not exists public.meter_readings (

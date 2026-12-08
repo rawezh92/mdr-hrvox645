@@ -1,4 +1,4 @@
--- Service Times: logins managed from the Admin page (new passwords and meter-reader PINs).
+-- Service Time: logins managed from the Admin page (new passwords and meter-reader PINs).
 -- Safe to run more than once. Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 -- Each row holds the site keys locked with one person's password or PIN (PBKDF2 + AES-GCM), made in the
 -- admin's browser. Nobody can read the keys from a row without that password. Rows can be added, never changed

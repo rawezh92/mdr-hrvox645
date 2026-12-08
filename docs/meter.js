@@ -1,4 +1,4 @@
-/* Service Times: meter readings from the phone (Musaab, Muhammed).
+/* Service Time: meter readings from the phone (Musaab, Muhammed).
    A reader logs in with a 6-digit PIN that opens only the reader key: apartment numbers and last readings
    (no names, phones or money), plus the readings and photos they upload. Everything sent online is encrypted
    in the phone first. Readings count only after Rawezh or Qandil approves them on the main site. */
@@ -151,7 +151,7 @@ const langBar = () => `<div class="langs">${[['ckb', 'کوردی'], ['ar', 'ال
 document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; LANG = b.dataset.lang; store.set('mr_lang', LANG); store.set('mr_lang_set', true); setDir(); route(); });
 
 async function login() {
-  $('#outBtn').hidden = true; $('#sub').textContent = 'Service Times';
+  $('#outBtn').hidden = true; $('#sub').textContent = 'Service Time';
   let readers;
   try { readers = await (await fetch('readers.json', {cache:'no-cache'})).json(); } catch { V().innerHTML = `<p class="msg bad">${t('net')}</p>`; return; }
   const online = {};   // PINs set on the website's Admin page, newest first

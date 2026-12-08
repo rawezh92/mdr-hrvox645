@@ -1,4 +1,4 @@
-/* Translations for the Service Times portal. Keys are the English text.
+/* Translations for the Service Time portal. Keys are the English text.
    ckb = Central Kurdish (Sorani), ar = Arabic. Missing keys fall back to English. */
 window.I18N = {
   months: {
@@ -352,13 +352,13 @@ window.I18N = {
     'Find an apartment: number, name, phone or car plate':'شوقە بدۆزەرەوە: ژمارە، ناو، تەلەفۆن یان ژمارەی ئۆتۆمبێل','Find an apartment':'شوقە بدۆزەرەوە','Owes {x}':'قەرزی {x}','Paid up':'هەمووی داوە','Not lived in':'نیشتەجێی تێدا نییە','No apartment matches.':'هیچ شوقەیەک نەدۆزرایەوە.',
     'Share dashboard':'هاوبەشکردنی داشبۆرد','Dashboard link':'بەستەری داشبۆرد','Dashboard summary':'پوختەی داشبۆرد','Fees owed up to {m}':'قەرز تا {m}','Shared by {n}':'نێردراوە لەلایەن {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'هەرکەسێک ئەم بەستەرەی هەبێت تەنها پوختەیەکی ئەم داشبۆردە دەبینێت بەپێی ئەمڕۆ (کۆی گشتی، هێڵکاری و ژمارەی شوقەکان، بێ ناو و ژمارەی تەلەفۆن). بە تایبەتی بینێرە.',
-    'A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.':'وێنەیەکی تەنها-خوێندنەوەیە لە پۆرتاڵی سێرڤیس تایمز. بە تۆمارکردنی پارەدانی نوێ ناگۆڕێت.',
+    'A read-only snapshot made from the Service Time portal. It does not change when new payments are entered.':'وێنەیەکی تەنها-خوێندنەوەیە لە پۆرتاڵی سێرڤیس تایم. بە تۆمارکردنی پارەدانی نوێ ناگۆڕێت.',
     'Yes':'بەڵێ','No':'نەخێر','No sign':'هیچ نیشانەیەک نییە','Admin floor':'نهۆمی ئیدارە','VIP / owner (red)':'VIP / خاوەن','VIP guest room ':'ژووری میوانی VIP','Not in list':'لە لیستدا نییە',
     'Share link':'بەستەری هاوبەشکردن','Making link…':'بەستەر دروست دەکرێت…','Link for {u}':'بەستەر بۆ {u}',"Anyone with this link sees this apartment's statement only, as of today. Send it privately.":'هەرکەسێک ئەم بەستەرەی هەبێت تەنها کەشفی ئەم شوقەیە دەبینێت، بەپێی ئەمڕۆ. بە تایبەتی بینێرە.',
     'Copy':'کۆپی','Copied':'کۆپی کرا','Could not make the link. Check the connection.':'بەستەر دروست نەکرا. هێڵی ئینتەرنێت بپشکنە.','This link is not valid.':'ئەم بەستەرە دروست نییە.',
     'Statement for {u}':'کەشفی حسابی {u}','As of {d}':'بەپێی {d}','discount {p}':'داشکاندن {p}','Not charged':'پارەی لێ وەرناگیرێت','Special arrangement':'ڕێکەوتنی تایبەت','Discount':'داشکاندن',
     'VIP guest room':'ژووری میوانی VIP','Owner / manager (VIP in sales list)':'خاوەن / بەڕێوەبەر (VIP لە لیستی فرۆشتن)','Discount approved by Shekh Mahmud':'داشکاندن بە ڕەزامەندی شێخ مەحموود','By':'لەلایەن',
-    'Service Times':'سێرڤس تایمز','Qaiwan Mirador':'قەیوان میرادۆر','Password':'وشەی نهێنی','Name':'ناو','Open':'کردنەوە','Opening…':'دەکرێتەوە…',
+    'Service Time':'سێرڤس تایم','Qaiwan Mirador':'قەیوان میرادۆر','Password':'وشەی نهێنی','Name':'ناو','Open':'کردنەوە','Opening…':'دەکرێتەوە…',
     'Keep me signed in on this device':'لەسەر ئەم ئامێرە بمهێڵەرەوە','Wrong password.':'وشەی نهێنی هەڵەیە.','Wrong name or password.':'ناو یان وشەی نهێنی هەڵەیە.',
     'Could not open the data file. Check your connection and try again.':'فایلی زانیارییەکان نەکرایەوە. هێڵی ئینتەرنێت بپشکنە و دووبارە هەوڵ بدە.',
     'Dashboard':'داشبۆرد','Apartments':'شوقەکان','Cash book':'دەفتەری پارە','New entry':'تۆماری نوێ','Issues':'کێشەکان','Rules':'یاساکان','Theme':'ڕەنگ','Lock':'داخستن','Language':'زمان',
@@ -440,7 +440,7 @@ window.I18N = {
     // categories
     'Service fee':'کرێی خزمەتگوزاری','LPG gas & gas card':'غاز و کارتی غاز','Car sticker & charging card':'ستیکەری ئۆتۆمبێل و کارتی بارگاوی','Installation & small jobs':'دامەزراندن و کاری بچووک','Cleaning & laundry':'پاککردنەوە و جلشۆردن','Garden & landscaping':'باخچە','Ground-floor businesses (aqarat)':'دوکانەکانی نهۆمی خوارەوە (عەقارات)','Head office transfer':'پارەی نووسینگەی سەرەکی','Monthly carry-over':'ماوەی مانگی پێشوو','Office, equipment & supplies':'نووسینگە، کەرەستە و پێداویستی','Other (check)':'تر (بپشکنە)','Wages & staff':'مووچە و کارمەندان','Fuel & transport':'سووتەمەنی و گواستنەوە','Gifts':'دیاری','Pest control & contractors':'مێروو کوشتن و بەڵێندەران',
     // resident page
-    'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Times office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایمز بکە.',
+    'Your account':'هەژمارەکەت','Amount due':'بڕی پێویست بۆ دان','Nothing is owed. Thank you.':'هیچ قەرزێک نییە. سوپاس.','Special arrangement':'ڕێکەوتنی تایبەت','Discount applied':'داشکاندن کراوە','This link is private to your apartment. Questions: call the Service Time office.':'ئەم بەستەرە تایبەتە بە شوقەکەت. بۆ پرسیار پەیوەندی بە نووسینگەی سێرڤس تایم بکە.',
   },
   ar: {
     "Owner (sale list)":"المالك (قائمة الاستلام)",
@@ -787,13 +787,13 @@ window.I18N = {
     'Find an apartment: number, name, phone or car plate':'ابحث عن شقة: الرقم أو الاسم أو الهاتف أو رقم السيارة','Find an apartment':'ابحث عن شقة','Owes {x}':'مستحق {x}','Paid up':'مدفوع بالكامل','Not lived in':'غير مسكونة','No apartment matches.':'لا توجد شقة مطابقة.',
     'Share dashboard':'مشاركة لوحة المعلومات','Dashboard link':'رابط لوحة المعلومات','Dashboard summary':'ملخص لوحة المعلومات','Fees owed up to {m}':'المستحق حتى {m}','Shared by {n}':'أرسله {n}',
     'Anyone with this link sees a read-only summary of this dashboard as of today (totals, charts and apartment numbers, no names or phones). Send it privately.':'من لديه هذا الرابط يرى ملخصاً للقراءة فقط من لوحة المعلومات حسب تاريخ اليوم (المجاميع والرسوم البيانية وأرقام الشقق، بدون أسماء أو هواتف). أرسله بشكل خاص.',
-    'A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.':'لقطة للقراءة فقط من بوابة سيرفس تايمز. لا تتغير عند إدخال دفعات جديدة.',
+    'A read-only snapshot made from the Service Time portal. It does not change when new payments are entered.':'لقطة للقراءة فقط من بوابة سيرفس تايم. لا تتغير عند إدخال دفعات جديدة.',
     'Yes':'نعم','No':'لا','No sign':'لا مؤشر','Admin floor':'طابق الإدارة','VIP / owner (red)':'VIP / مالك','Not in list':'غير موجود في القائمة',
     'Share link':'رابط مشاركة','Making link…':'جارٍ إنشاء الرابط…','Link for {u}':'رابط لـ {u}',"Anyone with this link sees this apartment's statement only, as of today. Send it privately.":'من لديه هذا الرابط يرى كشف هذه الشقة فقط، حسب تاريخ اليوم. أرسله بشكل خاص.',
     'Copy':'نسخ','Copied':'تم النسخ','Could not make the link. Check the connection.':'تعذّر إنشاء الرابط. تحقق من الاتصال.','This link is not valid.':'هذا الرابط غير صالح.',
     'Statement for {u}':'كشف حساب {u}','As of {d}':'حتى تاريخ {d}','discount {p}':'خصم {p}','Not charged':'معفى من الرسوم','Special arrangement':'ترتيب خاص','Discount':'خصم',
     'VIP guest room':'غرفة ضيوف VIP','Owner / manager (VIP in sales list)':'مالك / مدير (VIP في قائمة المبيعات)','Discount approved by Shekh Mahmud':'خصم بموافقة الشيخ محمود','By':'بواسطة',
-    'Service Times':'سيرفس تايمز','Qaiwan Mirador':'قيوان ميرادور','Password':'كلمة المرور','Name':'الاسم','Open':'دخول','Opening…':'جارٍ الفتح…',
+    'Service Time':'سيرفس تايم','Qaiwan Mirador':'قيوان ميرادور','Password':'كلمة المرور','Name':'الاسم','Open':'دخول','Opening…':'جارٍ الفتح…',
     'Keep me signed in on this device':'ابقَ مسجلاً على هذا الجهاز','Wrong password.':'كلمة المرور غير صحيحة.','Wrong name or password.':'الاسم أو كلمة المرور غير صحيحة.',
     'Could not open the data file. Check your connection and try again.':'تعذّر فتح ملف البيانات. تحقق من الاتصال وحاول مرة أخرى.',
     'Dashboard':'لوحة المعلومات','Apartments':'الشقق','Cash book':'دفتر الصندوق','New entry':'قيد جديد','Issues':'المشاكل','Rules':'القواعد','Theme':'المظهر','Lock':'قفل','Language':'اللغة',
@@ -866,6 +866,6 @@ window.I18N = {
     'Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.':'الطوابق 21 فما فوق بنتهاوس بلا رسوم في جدول الرسوم؛ يُستخدم الجدول العادي حالياً.',
     'Sold but empty apartments are now charged':'الشقق المباعة الفارغة تُحسب الآن','Only lived-in apartments are charged':'تُحسب الشقق المسكونة فقط',
     'Service fee':'رسوم الخدمة','LPG gas & gas card':'الغاز وبطاقة الغاز','Car sticker & charging card':'ملصق السيارة وبطاقة الشحن','Installation & small jobs':'تركيب وأعمال صغيرة','Cleaning & laundry':'تنظيف وغسيل','Garden & landscaping':'الحدائق','Ground-floor businesses (aqarat)':'محلات الطابق الأرضي (عقارات)','Head office transfer':'تحويل المكتب الرئيسي','Monthly carry-over':'المرحَّل الشهري','Office, equipment & supplies':'المكتب والمعدات واللوازم','Other (check)':'أخرى (للتدقيق)','Wages & staff':'الرواتب والموظفون','Fuel & transport':'الوقود والنقل','Gifts':'هدايا','Pest control & contractors':'مكافحة الحشرات والمقاولون',
-    'Your account':'حسابك','Amount due':'المبلغ المستحق','Nothing is owed. Thank you.':'لا يوجد مبلغ مستحق. شكراً لك.','Special arrangement':'ترتيب خاص','Discount applied':'خصم مطبّق','This link is private to your apartment. Questions: call the Service Times office.':'هذا الرابط خاص بشقتك. للاستفسار اتصل بمكتب سيرفس تايمز.',
+    'Your account':'حسابك','Amount due':'المبلغ المستحق','Nothing is owed. Thank you.':'لا يوجد مبلغ مستحق. شكراً لك.','Special arrangement':'ترتيب خاص','Discount applied':'خصم مطبّق','This link is private to your apartment. Questions: call the Service Time office.':'هذا الرابط خاص بشقتك. للاستفسار اتصل بمكتب سيرفس تايم.',
   },
 };

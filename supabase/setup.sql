@@ -1,4 +1,4 @@
--- Service Times: shared store for entries typed on the website.
+-- Service Time: shared store for entries typed on the website.
 -- Safe to run more than once. Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 -- Each entry is encrypted in the browser with the site password before it is sent,
 -- so Supabase only ever holds unreadable text.

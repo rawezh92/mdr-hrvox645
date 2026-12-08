@@ -1,4 +1,4 @@
-/* Service Times portal: encrypted static app. All numbers are calculated here from the
+/* Service Time portal: encrypted static app. All numbers are calculated here from the
    normalised tables in data.enc.json plus any entries typed on this device. */
 'use strict';
 (() => {
@@ -513,7 +513,7 @@ function waText(x) {   // Kurdish, polite (the team is generous with residents)
   const parts = [];
   if (x.svc) parts.push(`خزمەتگوزاری (مانگی ${ml(x.sm)}): ${kd(fmt(x.svc))} دینار`);
   if (x.el) parts.push(`کارەبا${x.em.filter(m => /^\d{4}-\d\d$/.test(m)).length ? ` (مانگی ${ml(x.em)})` : ''}${x.em.includes('old') ? ' + قەرزی کۆنی پێش مانگی ٦' : ''}: ${kd(fmt(x.el))} دینار`);
-  return `سڵاو${u.resident ? ' بەڕێز ' + u.resident : ''}،\nئێمە سێرڤیس تایمزین لە قەیوان میرادۆر. بۆ شوقەی ${u.id} ئەم بڕانە ماون:\n${parts.join('\n')}\nکۆی گشتی: ${kd(fmt(x.svc + x.el))} دینار.\nتکایە کاتێک بۆت گونجا سەردانی ئۆفیسی سێرڤیس تایمز بکە. ئەگەر پێشتر پارەت داوە، تکایە ئاگادارمان بکەرەوە بۆ ئەوەی ڕاستی بکەینەوە. سوپاس.`;
+  return `سڵاو${u.resident ? ' بەڕێز ' + u.resident : ''}،\nئێمە سێرڤیس تایمین لە قەیوان میرادۆر. بۆ شوقەی ${u.id} ئەم بڕانە ماون:\n${parts.join('\n')}\nکۆی گشتی: ${kd(fmt(x.svc + x.el))} دینار.\nتکایە کاتێک بۆت گونجا سەردانی ئۆفیسی سێرڤیس تایم بکە. ئەگەر پێشتر پارەت داوە، تکایە ئاگادارمان بکەرەوە بۆ ئەوەی ڕاستی بکەینەوە. سوپاس.`;
 }
 function followUp(v) {
   const all = owingList(), F = S.follow || (S.follow = {b:'all', what:'all'});
@@ -560,7 +560,7 @@ function drawMonth(box, st) {
   const rows = (list, sign) => list.map(([k, v]) => `<tr><td>${esc(t(k))}</td><td class="n">${sign}${fmt(v)}</td></tr>`).join('') || `<tr><td class="faint">${t('None')}</td><td></td></tr>`;
   const r = (a, b) => b ? pct(a / b) : '—';
   box.innerHTML = `<article class="mrep">
-    <header class="mrep-h"><span class="logo" aria-hidden="true"></span><span class="qm-logo" aria-hidden="true"></span><div><h1>${t('Monthly report')} · ${esc(mLabel(st.month))}</h1><p class="muted small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Prepared {d}', {d:st.asof})}${st.by ? ' · ' + esc(st.by) : ''}</p></div></header>
+    <header class="mrep-h"><span class="logo" aria-hidden="true"></span><span class="qm-logo" aria-hidden="true"></span><div><h1>${t('Monthly report')} · ${esc(mLabel(st.month))}</h1><p class="muted small">${t('Service Time')} · ${t('Qaiwan Mirador')} · ${t('Prepared {d}', {d:st.asof})}${st.by ? ' · ' + esc(st.by) : ''}</p></div></header>
     <section class="mrep-kpi">
       <div><span>${t('Income')}</span><b>${fmt(inc)}</b></div><div><span>${t('Expenses')}</span><b>${fmt(exp)}</b></div>
       <div class="${net < 0 ? 'neg' : 'pos'}"><span>${t('Net')}</span><b>${net < 0 ? '−' : '+'}${fmt(Math.abs(net))}</b></div>
@@ -849,7 +849,7 @@ function BACKUP_CARD(v) {
       const msg = $('#bkMsg', v); msg.textContent = t('Working…');
       try { const out = await fullBackup(); const n = Object.values(out.tables).reduce((a, x) => a + x.length, 0);
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
-        a.download = `service-times-backup-${todayISO()}.json`; document.body.append(a); a.click(); a.remove();
+        a.download = `service-time-backup-${todayISO()}.json`; document.body.append(a); a.click(); a.remove();
         msg.textContent = t('{n} records saved.', {n:fmt(n)}); }
       catch (e) { msg.textContent = t('Could not make the backup. Check the internet and try again.'); console.error(e); }
     };
@@ -921,7 +921,7 @@ function reportsView(v) {
   tb.append(h(`<span class="rp-nav"><button class="btn sm" type="button" id="rpPrev" aria-label="${t('Earlier')}">◀</button><input type="date" id="rpDate" value="${R.d}" max="${todayISO()}"><button class="btn sm" type="button" id="rpNext" aria-label="${t('Later')}">▶</button><button class="btn sm" type="button" id="rpToday">${t('Today')}</button><button class="btn sm" type="button" id="rpPrint">🖨 ${t('Print')}</button></span>`));
   $('#rpPrev', v).onclick = () => step(-1); $('#rpNext', v).onclick = () => step(1); $('#rpToday', v).onclick = () => { R.d = todayISO(); render(); };
   $('#rpDate', v).onchange = e => { if (e.target.value) { R.d = e.target.value; render(); } }; $('#rpPrint', v).onclick = () => window.print();
-  v.append(h(`<div class="rp-title"><span class="logo" aria-hidden="true"></span><div><h2>${esc(title)}</h2><p class="faint small">${t('Service Times')} · ${t('Qaiwan Mirador')} · ${t('Printed {d}', {d:todayISO()})}${ME ? ' · ' + esc(ME.name) : ''}</p></div></div>`));
+  v.append(h(`<div class="rp-title"><span class="logo" aria-hidden="true"></span><div><h2>${esc(title)}</h2><p class="faint small">${t('Service Time')} · ${t('Qaiwan Mirador')} · ${t('Printed {d}', {d:todayISO()})}${ME ? ' · ' + esc(ME.name) : ''}</p></div></div>`));
   v.append(h(`<div class="grid kpis cols-3 rp-kpis">
     <div class="card kpi"><div class="label">↓ ${t('Money received')}</div><div class="value" style="color:var(--good-text)">${fmt(inSum)}<small>IQD</small></div><div class="sub">${t('{n} payments', {n:ins.length})}</div></div>
     <div class="card kpi"><div class="label">↑ ${t('Money spent')}</div><div class="value" style="color:var(--bad-text)">${fmt(outSum)}<small>IQD</small></div><div class="sub">${t('{n} payments', {n:outs.length})}</div></div>
@@ -1239,7 +1239,7 @@ function drawDash(box, st) {
   killCharts();
   const inc = st.inc.reduce((a, b) => a + b, 0), exp = st.exp.reduce((a, b) => a + b, 0), rate = st.dueMonths ? st.paidMonths / st.dueMonths : NaN;
   const span = mShort(st.months[0]) + '–' + mShort(st.months[st.months.length - 1]);
-  box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
+  box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Time')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
     <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
     <h1>${t('Dashboard summary')}</h1><p class="muted">${t('As of {d}', {d:st.asof})} · ${t('Fees owed up to {m}', {m:mLabel(st.through)})}${st.by ? ' · ' + t('Shared by {n}', {n:esc(st.by)}) : ''}</p>
     <div class="grid kpis" style="margin:14px 0">
@@ -1261,7 +1261,7 @@ function drawDash(box, st) {
     </div>
     <div class="card flush" style="margin-top:14px"><h2>${t('Largest balances')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Apartment')}</th><th class="n">${t('Service')}</th><th class="n">${t('Electricity')}</th></tr></thead><tbody>
       ${st.top.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${x[1] ? fmt(x[1]) : '—'}</td><td class="n">${x[2] ? fmt(x[2]) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
-    <p class="note" style="margin-top:14px">${t('A read-only snapshot made from the Service Times portal. It does not change when new payments are entered.')}</p>`;
+    <p class="note" style="margin-top:14px">${t('A read-only snapshot made from the Service Time portal. It does not change when new payments are entered.')}</p>`;
   applyLang();
   const c1 = css('--s1'), c2 = css('--s2'), c3 = css('--s3');
   mkChart($('#d1', box), 'bar', {labels:st.months.map(mShort), datasets:[bar(t('Income'), st.inc, c1), bar(t('Expenses'), st.exp, c2)]}, {legend:true});
@@ -1290,7 +1290,7 @@ async function statementView(code) {
     const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
     const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
     const cell = (x, sub) => !x ? '<td class="faint">—</td>' : `<td class="n"><b style="color:${x[x.length === 4 && sub === 'svc' ? 2 : 3] ? 'var(--good-text)' : 'var(--bad-text)'}">${fmt(x[1])}</b><br><span class="small faint">${(sub === 'svc' ? x[2] : x[3]) ? t('paid') : t('owed')}${sub === 'svc' && x[3] ? ' · ' + t('discount {p}', {p:'<bdi>' + pct(x[3]) + '</bdi>'}) : ''}${sub === 'el' && x[2] ? ' · ' + fmt(x[2]) + ' ' + t('kWh') : ''}</span></td>`;
-    box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Times')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
+    box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Time')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
       <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
       <h1>${t('Statement for {u}', {u:st.unit})}</h1><p class="muted rtl">${esc(st.resident || '')} · ${t('As of {d}', {d:st.asof})}</p>
       ${st.special ? `<div class="msg ${st.special.type === 'free' ? 'info' : 'warn'}"><b>${t(st.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(st.special.reason))}</div>` : ''}
@@ -1298,7 +1298,7 @@ async function statementView(code) {
         ${total ? `<div class="sub">${t('Service fee')}: ${fmt(st.svcOwed)} · ${t('Electricity')}: ${fmt(st.elOwed)}</div>` : ''}</div>
       <div class="card flush"><div class="tbl-wrap"><table><thead><tr><th>${t('Month')}</th><th class="n">${t('Service fee')}</th><th class="n">${t('Electricity')}</th></tr></thead>
       <tbody>${months.map(m => `<tr><td style="white-space:nowrap">${mLabel(m)}</td>${cell(S1[m], 'svc')}${cell(E1[m], 'el')}</tr>`).join('')}</tbody></table></div></div>
-      <p class="note" style="margin-top:14px">${st.fee ? t('fee {x} IQD/month', {x:fmt(st.fee)}) + ' · ' : ''}${t('This link is private to your apartment. Questions: call the Service Times office.')}</p>`;
+      <p class="note" style="margin-top:14px">${st.fee ? t('fee {x} IQD/month', {x:fmt(st.fee)}) + ' · ' : ''}${t('This link is private to your apartment. Questions: call the Service Time office.')}</p>`;
     applyLang();
   };
   document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('lang-pick')) draw(); });
@@ -1339,11 +1339,11 @@ function invoiceHTML(e) {
   const staff = e.by || '', other = party;
   const pay = /paid by (\w[\w ]*)/.exec(e.note || ''); const payTxt = pay ? (pay[1] === 'FIB' ? 'FIB' : 'گواستنەوە') : 'نەختینە (کاش)';
   const note = (e.note || '').replace(/\s*·?\s*paid by [\w ]+/, '').trim();
-  const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایمز'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایمز'];   // A4 torn in half: two equal copies
+  const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایم'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایم'];   // A4 torn in half: two equal copies
   const row = (k, v, full) => v ? `<div class="r${full ? ' f' : ''}"><span>${k}</span><b>${v}</b></div>` : '';
   const one = copy => `<section class="inv">
     <header><img class="logo img" src="${new URL('logo-service-time.svg', location.href).href}" alt="Service Time">
-      <div class="ttl"><h1><span class="ic">${isIn ? '↓' : '↑'}</span> ${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایمز · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
+      <div class="ttl"><h1><span class="ic">${isIn ? '↓' : '↑'}</span> ${isIn ? 'پسوولەی پارەوەرگرتن' : 'پسوولەی پارەدان'}</h1><div class="sub">سێرڤیس تایم · قەیوان میرادۆر</div><div class="copy">${copy}</div></div>
       <img class="logo img qm" src="${new URL('qaiwan-mirador.svg', location.href).href}" alt="Qaiwan Mirador"></header>
     <div class="meta"><div>ژمارەی پسوولە: <b dir="ltr">${esc(kd(no))}</b></div><div>بەروار: <b dir="ltr">${esc(kd(String(e.date || '').split('-').reverse().join('/')))}</b></div></div>
     <div class="grid">
@@ -1357,7 +1357,7 @@ function invoiceHTML(e) {
       ${row('وردەکاری', esc(e.desc && e.desc !== e.cat ? kuDesc(e.desc) : ''), 1)}
       ${row('تێبینی', esc(note), 1)}
     </div>
-    <footer><div>${isIn ? 'وەرگر (سێرڤیس تایمز)' : 'پارەدەر (سێرڤیس تایمز)'}<i></i><b>${esc(staff)}</b></div><div>${isIn ? 'پارەدەر' : 'وەرگر'}<i></i><b>${esc(other) || '&nbsp;'}</b></div><div>مۆر<i></i><b>&nbsp;</b></div></footer>
+    <footer><div>${isIn ? 'وەرگر (سێرڤیس تایم)' : 'پارەدەر (سێرڤیس تایم)'}<i></i><b>${esc(staff)}</b></div><div>${isIn ? 'پارەدەر' : 'وەرگر'}<i></i><b>${esc(other) || '&nbsp;'}</b></div><div>مۆر<i></i><b>&nbsp;</b></div></footer>
   </section>`;
   return `<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><title>${esc(no)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
