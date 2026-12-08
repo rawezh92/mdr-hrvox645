@@ -221,7 +221,6 @@ DEC_NOTE = {
     ('Services', 2005): 'Changing the door lock (filed under service fees in the sheet).',
     ('Services', 207): 'Worker for cleaning the apartment (filed under service fees in the sheet). B207 is a VIP guest room.',
     ('Services', 1905): 'Only 2 weeks of service: one week in November and one in December; the apartment is empty now (Rawezh, 8 Dec 2026).',
-    ('LPG', 1805): '5 m³ at 7,000 is 35,000; 75,000 was taken (gas card + 5 m³?). Asked Rawezh.',
     ('Electricity', 1107): 'C1107: the 1 Dec meter reading (192.7) is the same as the 1 Nov one, so the November bill is 0. Needs a new reading.',
     ('Electricity', 303): 'No meter readings on file for B303. Rawezh, 8 Dec 2026: may be an estimate for months without a meter.',
     ('Electricity', 1102): 'Bills on file since the receive date add up to 88,844. Rawezh, 8 Dec 2026: may cover 2 months without a meter.',
