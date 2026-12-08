@@ -211,9 +211,77 @@ MANUAL = [
     dict(unit='B506', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک هۆگر', by='Rawezh', desc='2 entrance smart cards (کاک هۆگر)'),
     dict(unit='B2005', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک لزان', by='Rawezh', desc='2 entrance smart cards (کاک لزان)'),
 ]
+# ---- December 2026 cash sheet (the new Cash In / Out file), sent by Rawezh on 8 Dec 2026. Read from the file so names stay out of the code.
+# Each row becomes an entry like one typed on the site: the paper receipt number and the name in "Recorded by" are kept.
+DEC = os.environ.get('ST_DEC', '/mnt/project-files/master/December 2026 - Cash In Out.xlsx')
+# rows already on the site (typed there, or given in chat on 5 Dec): sheet -> receipt numbers
+DEC_SKIP = {'Services': {268, 283}, 'Electricity': {268, 273, 278, 281, 285, 254}}
+# notes for rows whose amount differs from the price list or the bills (flagged to Rawezh, 8 Dec 2026; amounts kept as written)
+DEC_NOTE = {
+    ('Services', 2005): 'Changing the door lock (filed under service fees in the sheet).',
+    ('Services', 207): 'Worker for cleaning the apartment (filed under service fees in the sheet). B207 is a VIP guest room.',
+    ('Services', 1905): 'Only 2 weeks of service; the sheet gives no month, so no month is marked paid. Asked Rawezh which month.',
+    ('LPG', 1706): '3 m³ at 7,000 is 21,000; 18,000 was taken (old 6,000 price?). Asked Rawezh.',
+    ('LPG', 1805): '5 m³ at 7,000 is 35,000; 75,000 was taken (gas card + 5 m³?). Asked Rawezh.',
+    ('Electricity', 1107): 'C1107: the November meter bill on file is 0 kWh. Asked Rawezh.',
+    ('Electricity', 303): 'No meter bills on file for B303, so this is not matched to a bill yet. Asked Rawezh.',
+    ('Electricity', 1102): 'Bills on file since the receive date add up to 88,844. Asked Rawezh.',
+}
+CAT_OUT = {'Maintenance': 'Office, equipment & supplies', 'Gas': 'LPG gas & gas card'}
+def dec_rows():
+    if not os.path.exists(DEC): return []
+    wb = openpyxl.load_workbook(DEC, data_only=True); out = []
+    def ms(v):
+        v = str(v or '').replace(' ', '')
+        return [f'2026-{int(x):02d}' for x in v.split('+') if x.isdigit()] if re.fullmatch(r'[\d+]+', v) else []
+    for sheet in ('Services', 'LPG', 'Electricity', 'Others', 'Cash out'):
+        if sheet not in wb.sheetnames: continue
+        for r in wb[sheet].iter_rows(min_row=5, values_only=True):
+            if not isinstance(r[1], datetime.datetime): continue
+            date = r[1].date().isoformat()
+            if sheet == 'Cash out':
+                what, to, cat, amt, rec, by, note = r[2], r[3], r[4], r[5], r[6], r[7], r[8]
+                if not amt: continue
+                c = CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
+                out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
+                    desc=' · '.join(str(x).strip() for x in (what, note) if x) or c, sheetName=sheet)); continue
+            b, u, name = str(r[2] or '').strip(), r[3], r[4]
+            if sheet in ('LPG', 'Others'): item, qty, amt, rec, by, note = r[5], r[6], r[7], r[8], r[9], r[10]
+            else: item, qty, (mo, amt, rec, by, note) = None, None, r[5:10]
+            if not amt or (rec is None and not by): continue   # e.g. a stray 222 in Services with no unit, receipt or name
+            if rec in DEC_SKIP.get(sheet, ()): continue
+            unit = f'{b}{u}' if b and isinstance(u, int) else None
+            e = dict(unit=unit, date=date, dir='In', inc=amt, exp=0, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=name, sheetName=sheet)
+            n = DEC_NOTE.get((sheet, u)); n0 = str(note or '').strip()
+            if sheet == 'Services':
+                if 'kelon' in n0: e.update(cat='Installation & small jobs', desc='گۆڕینی کیلۆنی دەرگا')
+                elif 'xawen' in n0: e.update(cat='Cleaning & laundry', desc='کرێکار بۆ خاوێنکردنەوەی شوقە')
+                else: e.update(cat='Service fee', months=ms(mo), desc='خزمەتگوزاری' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
+            elif sheet == 'Electricity':
+                if str(u).lower().replace('-', '').lstrip('c0') == '10' and 'rost' in str(name).lower():   # Rost Valley, business area shop C10
+                    e.update(unit=None, cat='Ground-floor businesses (aqarat)', biz='rost valy', bizSheets=['7', '9'], desc='کارەبای ROST VALY (شۆپ 10) هەموو مانگەکان تا 20/10/2026')
+                else: e.update(cat='Electricity', months=ms(mo), desc='کارەبا' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
+            elif sheet == 'LPG':
+                q = float(re.sub(r'[^\d.]', '', str(qty))) if qty else 1
+                k = {'LPG refill': 'lpg', 'New gas card': 'gasCard', 'Lost gas card': 'gasCardLost'}.get(item)
+                e.update(cat='LPG gas & gas card', item=k, qty=q if k == 'lpg' else 1, desc=f'LPG {q:g} m³' if k == 'lpg' else str(item))
+            else:
+                k = {'EV card small swap': 'evSmall', 'HD Box installed': 'hdInstall'}.get(item)
+                if k: e.update(cat='EV charging card' if k == 'evSmall' else 'HD Box', item=k, qty=1, desc=str(item))
+                elif 'Dinner' in n0: e.update(cat='Other (check)', desc='Staff dinner (in the income sheet)')
+                else: e.update(cat='Installation & small jobs', desc=n0 or 'Other')
+            if n0 and n0 not in e['desc']: e['desc'] += ' · ' + n0
+            if n: e['note'] = n
+            out.append(e)
+    return out
+for m in dec_rows():
+    m.setdefault('note', None)
+    m['note'] = ' '.join(x for x in [m['note'], f'From the December cash sheet ({m.pop("sheetName")} sheet) sent by Rawezh on 8 Dec 2026.'] if x)
+    m['flags'] = 'from the December cash sheet'
+    MANUAL.append(m)
 for i, m in enumerate(MANUAL):
-    tx.append(dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
-        dir='In', exp=0, allMonths=False, **{'flags': 'recorded from chat, not yet in the cash book', **m}))
+    t0 = dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
+        dir='In', exp=0, allMonths=False, flags='recorded from chat, not yet in the cash book'); t0.update(m); tx.append(t0)
 config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000}   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
 # B1804, cash book #222 (24 Aug) had no amount. Rawezh, 5 Dec 2026: it was 150,000 for the old debt (cut to 50,000) + June (98,058), rounded up.
 for t in tx:
@@ -238,7 +306,9 @@ config['elecCredit'] = {'B1107': dict(amount=98000, date='2026-12-05', at='2026-
    
     why='Aug + Sep service fees were charged by mistake; the 98,000 paid for them is moved to electricity')}
 # estimated electricity for months with no usable meter bill (Rawezh, 5 Dec 2026): a fixed amount per month replaces the meter bill
-config['elecEst'] = {'B1201': dict(date='2026-12-05', at='2026-12-05T21:09:00+03:00', months=['2026-08', '2026-09', '2026-10'], amount=25000,
+config['elecEst'] = {'B305': dict(date='2026-12-08', at='2026-12-07', months=['2026-09', '2026-10'], amount=15000,
+    why='From the December cash sheet (receipt 387): "Estimated 2 months; each 15K"; the October meter row billed the whole meter'),
+  'B1201': dict(date='2026-12-05', at='2026-12-05T21:09:00+03:00', months=['2026-08', '2026-09', '2026-10'], amount=25000,
     why='The meter rows for these months billed the whole meter from zero, so the team agreed an estimate of 25,000 per month')}
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)

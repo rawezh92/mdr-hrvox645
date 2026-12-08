@@ -271,7 +271,7 @@ async function doSync() {
 /* Payments Rawezh gave in chat become normal website entries (Rawezh, 5 Dec 2026): same list, receipt number, print button,
    his name and the real time he sent them. Done once, by the first admin who opens the site; each carries src so it is never added twice. */
 const MIGR = new Set(store.get('st_migr', []));
-const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}`;
+const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}` + (x.receipt ? `:${x.receipt}:${x.exp || 0}` : '');
 const chatTx = () => (D ? D.transactions : []).filter(x => x.sheet === 'chat' && !MIGR.has(chatKey(x)));
 let migrating = false;
 async function migrateChat() {
@@ -281,10 +281,11 @@ async function migrateChat() {
   try {
     for (const x of todo) {
       const key = chatKey(x); if (MIGR.has(key)) continue;
-      const receipt = await nextReceiptNo();
-      const e = {date:x.date, cat:x.cat, dir:'In', inc:x.inc, exp:0, unit:x.unit || null, months:x.months || [], desc:x.desc || x.cat, note:t('Sent in chat') ,
+      const receipt = x.receipt || await nextReceiptNo();   // the paper receipt number when the sheet has one
+      const e = {date:x.date, cat:x.cat, dir:x.dir || 'In', inc:+x.inc || 0, exp:+x.exp || 0, unit:x.unit || null, months:x.months || [], desc:x.desc || x.cat, note:(x.flags === 'from the December cash sheet' ? x.note : null) || t('Sent in chat'),
         item:x.item || null, qty:x.qty || null, receipt:receipt || null, writeOff:x.writeOff || null, party:x.party || null, warn:null, by:x.by || 'Rawezh',
-        saved:x.at ? new Date(x.at).toISOString() : new Date(x.date + 'T12:00:00+03:00').toISOString(), src:key};
+        biz:x.biz || null, bizSheets:x.bizSheets || null,
+        saved:x.at && x.at.length > 10 ? new Date(x.at).toISOString() : x.at || x.date, src:key};   // no time on the sheet: keep only the date
       const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id;
       ENTRIES.push(e); MIGR.add(key);
     }
@@ -928,7 +929,7 @@ function reportsView(v) {
   v.append(h(`<div class="grid cols-2"><div class="card"><h2>↓ ${t('Received by category')}</h2>${bars(byCat(ins, x => x.inc), inSum, 'in')}</div><div class="card"><h2>↑ ${t('Spent by category')}</h2>${bars(byCat(outs, x => x.exp), outSum, 'out')}</div></div>`));
   const rows = all.filter(x => +x.inc > 0 || +x.exp > 0).sort((a, b) => String(b.saved || b.date).localeCompare(String(a.saved || a.date)));
   if (rows.length) v.append(h(`<details class="card flush rp-list" ${R.kind === 'day' ? 'open' : ''}><summary><h2 style="display:inline">${t('Every payment')} <span class="faint">(${rows.length})</span></h2></summary><div class="tbl-wrap"><table><thead><tr><th>${t('Date')}</th><th>${t('Apt')}</th><th>${t('Description')}</th><th>${t('By')}</th><th class="n">${t('In')}</th><th class="n">${t('Out')}</th></tr></thead><tbody>
-    ${rows.map(x => `<tr><td style="white-space:nowrap">${esc(x.date)}${x.saved ? ' <span class="faint small">' + esc(new Date(x.saved).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:TZ})) + '</span>' : ''}</td><td>${x.unit ? `<a href="#/unit/${esc(x.unit)}">${esc(x.unit)}</a>` : ''}</td><td class="wrap">${esc(t(x.cat))}${x.desc && x.desc !== x.cat ? ' · ' + descCell(x.desc) : ''}</td><td class="small">${esc(x.by || '')}</td><td class="n">${+x.inc ? fmt(x.inc) : ''}</td><td class="n">${+x.exp ? fmt(x.exp) : ''}</td></tr>`).join('')}
+    ${rows.map(x => `<tr><td style="white-space:nowrap">${esc(x.date)}${String(x.saved || '').length > 10 ? ' <span class="faint small">' + esc(new Date(x.saved).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:TZ})) + '</span>' : ''}</td><td>${x.unit ? `<a href="#/unit/${esc(x.unit)}">${esc(x.unit)}</a>` : ''}</td><td class="wrap">${esc(t(x.cat))}${x.desc && x.desc !== x.cat ? ' · ' + descCell(x.desc) : ''}</td><td class="small">${esc(x.by || '')}</td><td class="n">${+x.inc ? fmt(x.inc) : ''}</td><td class="n">${+x.exp ? fmt(x.exp) : ''}</td></tr>`).join('')}
     </tbody></table></div></details>`));
   if (R.kind === 'month') v.append(h(`<p class="no-print"><a class="btn" href="#/close">📄 ${t('Monthly report for head office')} →</a></p>`));
 }
