@@ -59,6 +59,8 @@ for r in rows('Units', 2):
 # or meter reading. The fee start is left empty until the move-in date is known, so nothing is charged by guess.
 FIX = {'B901': dict(resident='ماریا (Maria)', inhabited='Yes', evidence='Rawezh, 5 Dec 2026: Maria is a resident', feeStart=None),
        # Rawezh, 9 Dec 2026: C307 has its handover and clearance (dates not on file), so it is lived in; Building C fees start in December
+       # Rawezh, 9 Dec 2026: the clearance date 17/12/2026 in Due Payments of Building B is a typo for 12/07/2026
+       'B1207': dict(handover='2026-07-12', feeStart='2026-07-12', dateNote='Was 2026-12-17 in "Due Payments of Building B" (Received Date); a typo for 2026-07-12, corrected on Rawezh\'s word, 9 Dec 2026.'),
        'C307': dict(inhabited='Yes', evidence='Rawezh, 9 Dec 2026: has handover and security clearance', feeStart='2026-12-01')}
 for u in units:
     if u['id'] in FIX: u.update(FIX[u['id']])
@@ -368,7 +370,7 @@ ZEN = os.environ.get('ST_ZENNER', '/mnt/project-files/website/zenner/zenner-acco
 if os.path.exists(ZEN):
     UZ = {u['id']: u for u in units}; zj = json.load(open(ZEN))
     for x in zj['matched']:
-        if x['apt'] in UZ: UZ[x['apt']].setdefault('gas', []).append({k: x[k] for k in ('no', 'name', 'opened', 'times')})
+        if x['apt'] in UZ: UZ[x['apt']].setdefault('gas', []).append({k: x[k] for k in ('no', 'name', 'opened', 'times', 'how')})
     # A card that has been recharged means someone lives there (Rawezh, 9 Dec 2026): count it as lived in; with no clearance date on
     # file, the fee starts at the card date (never before the building start month).
     for u in units:

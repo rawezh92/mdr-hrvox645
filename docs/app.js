@@ -974,7 +974,8 @@ function build() {
       const m3 = a => Math.round(a.reduce((x, r) => x + r.m3, 0) * 10) / 10, list = a => a.map(r => `${r.d} ${fmt1(r.m3)} m³`).join(', ');
       u.gasInfo = {opened, n:rech.length || u.gas.reduce((a, g) => a + (g.times || 0), 0), m3:m3(rech), miss, early, list};
       if (miss.length) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges ({m} m³) in the Zenner system do not exist in the cash book: {l}', {n:miss.length, m:fmt1(m3(miss)), l:list(miss)})});
-      if (early.length) u.issues.push({kind:'Gas bought before the security clearance', bad:true, text:t('Gas was bought {n} times ({m} m³) before the security clearance date {d}, from {f}.', {n:early.length, m:fmt1(m3(early)), d:u.handover, f:early[0].d})});
+      // not an accusation: the card may belong to an earlier resident or another person (Rawezh, 9 Dec 2026)
+      if (early.length) u.issues.push({kind:'To check: gas before the security clearance', text:t('The gas card linked to this apartment (by {h}, name in Zenner: {nm}) was recharged {n} times ({m} m³) before the security clearance date {d}, from {f}. It may be an earlier resident or another person: check before acting.', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', '), n:early.length, m:fmt1(m3(early)), d:u.handover, f:early[0].d})});
       if (!u.lived && !u.vip) u.issues.push({kind:'Gas bought but counted as empty', bad:true, text:t('This apartment has a gas card account (opened {d}), but the site counts it as empty, so no service fee is charged.', {d:opened})});
     }
     // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
@@ -1685,10 +1686,10 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
-      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
-      <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}</dd>
+      <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>
       <dt>Lived in?</dt><dd>${esc(t(u.inhabited || '—'))}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
       <dt>Service fee from</dt><dd>${u.feeStart || '—'}</dd>
       ${(D.config.family || {})[u.id] ? `<dt>${t('Family members')}</dt><dd class="rtl">${D.config.family[u.id].map(esc).join('، ')}</dd>` : ''}
