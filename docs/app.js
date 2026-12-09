@@ -70,6 +70,7 @@ const itemTotal = (k, q, date) => { const x = PRICES[k]; return x.base ? priceOn
 const priceOn = (k, date) => { if (PRICES[k].base) return priceOn(PRICES[k].per, date); let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
 const OLD_WAIVED = {B905:'the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)'};
 const WRITE_OFF_MAX = 1000;   // IQD: a smaller shortfall is not chased (Rawezh, 4 Dec 2026)
+const OVER_IGNORE = 1500;     // IQD: paying this much more or less is ignored; more becomes a credit for the resident (Rawezh, 9 Dec 2026)
 /* the cash book had stickers and EV charging cards in one category; they are different things (Rawezh, 4 Dec 2026) */
 const EV_RE = /card|kart|karty|karti|cardi|carti|charg|sha7n|shahn/i;
 /* corrections Rawezh gave for single cash-book lines (shown as a note; the spreadsheet is not changed) */
@@ -505,8 +506,8 @@ function owingList() {
   return M.unitList.filter(u => !u.special || u.special.type !== 'free').map(u => {
     const sm = u.billable ? u.svcUnpaidMonths.slice().sort() : [], em = u.elecUnpaidMonths.slice().sort();
     const months = new Set([...sm, ...em]);
-    return {u, sm, em, n:months.size, svc:u.billable ? Math.max(0, u.svcOwed) : 0, el:Math.max(0, u.elecBal)};
-  }).filter(x => x.n >= 2 && x.svc + x.el > 0).sort((a, b) => (b.svc + b.el) - (a.svc + a.el));
+    return {u, sm, em, n:months.size, svc:u.billable ? Math.max(0, u.svcOwed) : 0, el:Math.max(0, u.elecBal), cr:u.credit || 0};
+  }).filter(x => x.n >= 2 && x.svc + x.el - x.cr > 0).sort((a, b) => (b.svc + b.el) - (a.svc + a.el));
 }
 function waText(x) {   // Kurdish, polite (the team is generous with residents)
   const u = x.u, ml = ms => ms.filter(m => /^\d{4}-\d\d$/.test(m)).map(m => kd(+m.slice(5, 7))).join('، ');
@@ -998,14 +999,25 @@ function reportsView(v) {
   if (R.kind === 'month') v.append(h(`<p class="no-print"><a class="btn" href="#/close">📄 ${t('Monthly report for head office')} →</a></p>`));
 }
 
+// an entry warning "Higher than the fee table by X" is replaced by the credit rule (Rawezh, 9 Dec 2026)
+function cleanWarn(w) {
+  if (!w) return '';
+  const key = 'Higher than the fee table by {x} IQD. Check the amount, or explain in the note.';
+  let out = w;
+  for (const L of [null, 'ckb', 'ar']) { const tm = L ? (window.I18N[L] || {})[key] : key; if (!tm) continue;
+    out = out.replace(new RegExp(tm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('\\{x\\}', '[\\d,٠-٩٬]+'), 'g'), ''); }
+  return out.trim();
+}
 function feeFor(u) {
   if (u.fee) return u.fee;
   const d = u.id.slice(-1); return D.config.feeByLastDigit[d] || null;
 }
 function build() {
   const cfg = D.config;
-  const ents = entries().map(splitCat).map((e, i) => ({...e, id:'N' + (i+1), local:true, month:e.date.slice(0,7),
-    flags:'entered on the website, not yet in the cash book' + (e.warn ? '; ' + e.warn : '')}));
+  // the December cash sheet is a cash book; entrance smart cards never get a paper receipt (Rawezh, 9 Dec 2026)
+  const ents = entries().map(splitCat).map((e, i) => { const inBook = /From the December cash sheet/.test(e.note || '') || (cfg.decBook || []).includes(`${e.unit}:${e.receipt}`), w = cleanWarn(e.warn);
+    return {...e, id:'N' + (i+1), local:true, inBook, month:e.date.slice(0,7),
+      flags:[inBook || e.cat === 'Entrance smart card' ? '' : 'entered on the website, not yet in the cash book', w].filter(Boolean).join('; ') || null}; });
   const tx = D.transactions.filter(x => !(x.sheet === 'chat' && MIGR.has(chatKey(x)))).concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
@@ -1130,7 +1142,12 @@ function build() {
       : {status:od.status === 'paid' ? 'sheet' : 'due', exp:od.amount, kwh:null, by:[], est:true};
     // a cash book line with no amount never marks a bill paid; it is only flagged (B1804 #222, Rawezh, 5 Dec 2026)
     for (const z of etx) if (!(+z.inc > 0) && ((z.months || []).length || z.allMonths)) u.issues.push({kind:'Not in the cash book', bad:true, text:t('Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.', {id:z.id, d:z.date || '?'})});
+    u.credits = [];
     for (const t of etx.filter(x => +x.inc > 0)) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
+    for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && x.months.every(m => el[m]))) {
+      const extra = +z.inc - z.months.reduce((a, m) => a + (el[m].was || el[m].exp), 0);
+      if (extra > OVER_IGNORE) u.credits.push({amt:extra, date:z.date, r:z.receipt || z.id, what:t('Electricity') + ' ' + z.months.map(mShort).join('+')});
+    }
     const xWhy = (cfg.elecExtraWhy || {})[u.id] || ''; const tr = t;
     for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && !x.months.some(m => el[m])))
       u.issues.push({kind:'Paid more than billed', text:t('Receipt {r} ({d}): {x} IQD electricity for {m}, but there is no meter bill on file for that.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:z.months.map(mLabel).join(', ')}) + (xWhy ? ' ' + xWhy : '')});
@@ -1141,7 +1158,7 @@ function build() {
         for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
           if (left <= 0) break; const x = el[m], use = Math.min(left, x.exp); left -= use; x.by.push(t.id);
           if (use === x.exp) x.status = 'paid'; else { x.was = x.exp; x.exp -= use; x.cr = use; } }
-        if (left > WRITE_OFF_MAX) u.issues.push({kind:'Paid more than billed', text:tr('Receipt {r} ({d}): {x} IQD more than the electricity bills on file.', {r:t.receipt || t.id, d:t.date, x:fmt(left)}) + (xWhy ? ' ' + xWhy : '')});
+        if (left > OVER_IGNORE) u.credits.push({amt:left, date:t.date, r:t.receipt || t.id, what:tr('Electricity'), why:xWhy || null});
         continue; }
       if (t.allMonths && !t.inc) { for (const m of Object.keys(el)) if (m <= (t.date || '').slice(0,7) && el[m].status === 'due') { el[m].status = 'inferred'; el[m].by.push(t.id); } continue; }
       const open = Object.keys(el).filter(m => m <= (t.date || '9').slice(0,7) && el[m].status === 'due');
@@ -1204,9 +1221,11 @@ function build() {
       if (!exp) continue;
       const tag = (z.months || []).length ? z.months.map(mShort).join('+') : t(z.cat);
       if (+z.inc < exp - WRITE_OFF_MAX) u.issues.push({kind:'Paid less', text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the fee table says {e}. {g} IQD less (discount or deduction).', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(exp - z.inc)})});
-      else if (z.item && +z.inc > exp + WRITE_OFF_MAX) u.issues.push({kind:'Paid more than the price list', bad:true, text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the price list says {e}. {g} IQD more: check what else was sold.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(z.inc - exp)})});
+      else if (z.cat === 'Service fee' && +z.inc > exp + OVER_IGNORE) u.credits.push({amt:+z.inc - exp, date:z.date, r:z.receipt || z.id, what:t('Service fee') + ' ' + tag});
+      else if (z.item && +z.inc > exp + OVER_IGNORE) u.issues.push({kind:'Paid more than the price list', bad:true, text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the price list says {e}. {g} IQD more: check what else was sold.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(z.inc - exp)})});
     }
-    u.owed = Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed;
+    u.credit = u.credits.reduce((a, c) => a + c.amt, 0);
+    u.owed = Math.max(0, Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed - u.credit);
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
@@ -1760,6 +1779,9 @@ function unitView(v, id) {
     <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${t('{n} payments, last {d}', {n:u.tx.filter(x => x.inc).length, d:u.last || t('never')})}</div></div>
     <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}${u.smart ? ' · ' + t('Smart meter: {s}', {s:t(u.smart)}) : ''}</div></div>
   </div>`));
+  if (u.credit > 0) v.append(h(`<details class="card" style="margin-top:14px"><summary><b style="color:var(--good-text)">${t('Credit: {x} IQD', {x:fmt(u.credit)})}</b> <span class="faint small">${t('paid more than billed; used against what they owe')}</span></summary>
+    <table style="margin-top:8px"><thead><tr><th>${t('Date')}</th><th>${t('Receipt')}</th><th>${t('For')}</th><th class="n">${t('Extra')}</th></tr></thead><tbody>${u.credits.map(c => `<tr><td>${esc(c.date || '?')}</td><td>${esc(String(c.r))}</td><td>${esc(c.what)}${c.why ? `<div class="faint small">${esc(c.why)}</div>` : ''}</td><td class="n">${fmt(c.amt)}</td></tr>`).join('')}</tbody></table>
+    <p class="note small">${t('Extra payments of {x} IQD or less are ignored.', {x:fmt(OVER_IGNORE)})}</p></details>`));
   const g = h(`<div class="grid cols-2">
     <div class="card"><h2>Resident</h2><dl class="kv">
       <dt>Name</dt><dd class="rtl">${esc(u.resident || '—')}</dd>
@@ -1796,7 +1818,7 @@ function unitView(v, id) {
   // payments
   const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
-    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.inBook ? esc(x.receipt || '') : x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
   </tbody></table></div></div>`));
 }
 
@@ -1830,7 +1852,7 @@ function ledger(v) {
     const rows = list.slice(st.page * PAGE, st.page * PAGE + PAGE);
     const th = (k, l, c = '') => `<th data-sort="${k}" class="${c}">${l}${st.sort === k ? `<span class="arr">${st.sdir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
     $('#tw', v).innerHTML = `<table><thead><tr>${th('id','#')}${th('date','Date')}${th('desc','Description')}${th('cat','Category')}${th('unit','Apt')}<th>Months</th>${th('inc','In','n')}${th('exp','Out','n')}<th>Source</th></tr></thead><tbody>
-      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
+      ${rows.map(x => `<tr><td class="faint">${x.inBook ? esc(x.receipt || '') : x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
     </tbody></table>`;
     $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">${t('Previous page')}</button><span>${t('Page {a} of {b}', {a:st.page + 1, b:pages})}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
     $$('#pg button', v).forEach(b => b.onclick = () => { st.page += +b.dataset.p; draw(); card.scrollIntoView({block:'start'}); });

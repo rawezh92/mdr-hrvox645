@@ -260,6 +260,7 @@ MANUAL = [
 # Each row becomes an entry like one typed on the site: the paper receipt number and the name in "Recorded by" are kept.
 DEC = os.environ.get('ST_DEC', '/mnt/project-files/master/December 2026 - Cash In Out.xlsx')
 # rows already on the site (typed there, or given in chat on 5 Dec): sheet -> receipt numbers
+DEC_BOOK = []   # 'unit:receipt' of site entries that the December cash sheet also has
 DEC_SKIP = {'Services': {268, 283}, 'Electricity': {268, 273, 278, 281, 285, 254}}
 # notes for rows whose amount differs from the price list or the bills (flagged to Rawezh, 8 Dec 2026; amounts kept as written)
 DEC_NOTE = {
@@ -292,8 +293,10 @@ def dec_rows():
             if sheet in ('LPG', 'Others'): item, qty, amt, rec, by, note = r[5], r[6], r[7], r[8], r[9], r[10]
             else: item, qty, (mo, amt, rec, by, note) = None, None, r[5:10]
             if not amt or (rec is None and not by): continue   # e.g. a stray 222 in Services with no unit, receipt or name
-            if rec in DEC_SKIP.get(sheet, ()): continue
             unit = f'{b}{u}' if b and isinstance(u, int) else None
+            if rec in DEC_SKIP.get(sheet, ()):   # typed on the site already: that entry is in the cash book (Rawezh, 9 Dec 2026)
+                if unit: DEC_BOOK.append(f'{unit}:{rec}')
+                continue
             e = dict(unit=unit, date=date, dir='In', inc=amt, exp=0, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=name, sheetName=sheet)
             n = DEC_NOTE.get((sheet, u)); n0 = str(note or '').strip()
             if sheet == 'Services':
@@ -395,6 +398,7 @@ if os.path.exists(DISC):
         if not x: continue
         if x.get('discount'): t['discount'] = x['discount']
         if x.get('check'): t['flags'] = '; '.join(f for f in (t.get('flags'), x['check']) if f)
+config['decBook'] = DEC_BOOK
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
