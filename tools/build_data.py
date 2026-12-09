@@ -92,6 +92,7 @@ for cf in [f for f in CONTACTS if os.path.exists(f)]:
         if not u.get('resident') and 'VIP' not in str(u.get('sold') or ''): u['resident'] = u['tenant'] or owner
         if CN.get(r[0], {}).get('resFix') and u['tenant']: u['resident'] = u['tenant']   # name corrected by Rawezh
         if u['tenant'] and not u.get('ownerTenant'): u['ownerTenant'] = 'Tenant'
+        if owner and not u['tenant']: u['ownerTenant'] = 'Owner'   # owner lives there himself (Rawezh, 9 Dec 2026)
         dig = re.sub(r'\D', '', ph)
         ok = '?' not in ph and (ph.startswith('+') or len(dig) == 11)
         new = ph if ph.startswith('+') else dig.lstrip('0')
@@ -366,6 +367,14 @@ if os.path.exists(ZEN):
     UZ = {u['id']: u for u in units}; zj = json.load(open(ZEN))
     for x in zj['matched']:
         if x['apt'] in UZ: UZ[x['apt']].setdefault('gas', []).append({k: x[k] for k in ('no', 'name', 'opened', 'times')})
+    # A card that has been recharged means someone lives there (Rawezh, 9 Dec 2026): count it as lived in; with no clearance date on
+    # file, the fee starts at the card date (never before the building start month).
+    for u in units:
+        g = [x for x in u.get('gas', []) if x['times']]
+        if g and u.get('inhabited') not in ('Yes', 'Likely') and 'VIP' not in str(u.get('sold') or ''):
+            first = min(x['opened'] for x in g)
+            u['inhabited'] = 'Yes'; u['evidence'] = f'buys gas (Zenner card from {first})'
+            if not u.get('feeStart'): u['feeStart'] = first
     config['zennerAsOf'] = '2026-12-09'
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
