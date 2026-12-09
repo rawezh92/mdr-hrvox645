@@ -966,6 +966,8 @@ function build() {
     u.special = (cfg.special || {})[u.id] || null;
     u.vip = cfg.vipNoFee.includes(u.id) || /VIP/i.test(u.sold || '') || (u.special && u.special.type === 'free');
     u.lived = u.inhabited === 'Yes' || u.inhabited === 'Likely';
+    // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
+    if (u.lived && !u.vip && !u.handover && u.building !== 'G') u.issues.push({kind:'No security clearance date', text:t('Lived in, but no security clearance (Asayish) date is on file. Fees start at the building start month until the date is known.')});
     u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
     u.last = u.tx.filter(t => t.inc).map(t => t.date).filter(Boolean).sort().pop() || null;
     // ---- service fee months
@@ -1674,7 +1676,7 @@ function unitView(v, id) {
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
-      <dt>Sold / handed over</dt><dd>${esc(t(u.sold || '—'))}${u.handover ? ' · ' + u.handover : ''}</dd>
+      <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}</dd>
       <dt>Lived in?</dt><dd>${esc(t(u.inhabited || '—'))}${u.evidence ? ` <span class="faint small">(${esc(u.evidence)})</span>` : ''}</dd>
       <dt>Service fee from</dt><dd>${u.feeStart || '—'}</dd>
       ${(D.config.family || {})[u.id] ? `<dt>${t('Family members')}</dt><dd class="rtl">${D.config.family[u.id].map(esc).join('، ')}</dd>` : ''}
@@ -1997,13 +1999,13 @@ function settings(v) {
   </div>
   <div class="card" style="margin-top:14px"><h2>Calculation rules</h2><ul style="margin:0;padding-left:18px;line-height:1.7">
     <li>The daily cash book is the source of truth for money in and out, together with the old colour sheet and the October service list for payments that never reached the cash book.</li>
-    <li>Service fees start in August 2026 for Building B and December 2026 for Building C, or at the apartment's handover date if later.</li>
+    <li>Service fees start in August 2026 for Building B and December 2026 for Building C, or at the apartment's security clearance (Asayish) date if later.</li>
     <li>Only apartments that are lived in (resident list, payments or electricity use) are charged, unless the box above is ticked. Sold is not the same as lived in.</li>
     <li>VIP rooms (B201, B207, and apartments marked VIP in the sales list) have no service fee.</li>
     <li>A month counts as paid when a payment names it. Payments that do not name a month fill the earliest unpaid months; these show as "assumed".</li>
     <li>Payments below the table are accepted (discount or part month) and the month counts as paid. Every difference still appears under Issues.</li>
     <li>Electricity owed = unpaid meter bills. Bills with meter problems are left out. Old estimated debt from before June (Qarzi karaba, Building B) is owed unless the old sheet marks it green (paid) or the cash book shows the payment. Debts the team decided not to charge are shown but not counted.</li>
-    <li>Building C electricity is metered from October 2026. Months from handover to September are estimated as the average of the October and November bills. </li>
+    <li>Building C electricity is metered from October 2026. Months from the security clearance date to September are estimated as the average of the October and November bills. </li>
     <li>Recommendation only (nothing is charged from it): electricity and LPG use move in opposite directions. Summer electricity is about 3 times Oct/Nov (AC; Building B 720–881 kWh a month in summer vs 212–297 in Oct/Nov), and LPG rises in winter (boilers). Keep this in mind when estimating or planning.</li>
     <li>Floors 21 and up are penthouses with no fee in the fee sheet; the normal table is used for now.</li>
   </ul></div>
