@@ -64,6 +64,12 @@ for u in units:
 # personal data stays out of the code. A newer phone becomes the main one; the older one is kept and shown.
 CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Building B contacts.xlsx|/mnt/project-files/website/contacts/Building C contacts.xlsx').split('|')
 CNOTES = os.environ.get('ST_CONTACT_NOTES', '/mnt/project-files/website/.secrets/contacts-notes.json')
+# Floors 22-24 have fewer apartments (22: 6, 23: 3, 24: 2 penthouses); old lists put some residents a floor too high (Rawezh, 9 Dec 2026)
+MOVE = {'C2403': 'C2303'}
+for frm, to in MOVE.items():
+    A = next(u for u in units if u['id'] == frm); B = next(u for u in units if u['id'] == to)
+    A['id'], B['id'] = to, frm; A['floor'], B['floor'] = B['floor'], A['floor']
+    ia, ib = units.index(A), units.index(B); units[ia], units[ib] = B, A
 UB = {u['id']: u for u in units}
 CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
 for k, v in CN.items():   # resident typed under the wrong apartment in the old list (Rawezh)
@@ -344,6 +350,9 @@ config['elecEst'] = {'B305': dict(date='2026-12-08', at='2026-12-07', months=['2
     why='From the December cash sheet (receipt 387): "Estimated 2 months; each 15K"; the October meter row billed the whole meter'),
   'B1201': dict(date='2026-12-05', at='2026-12-05T21:09:00+03:00', months=['2026-08', '2026-09', '2026-10'], amount=25000,
     why='The meter rows for these months billed the whole meter from zero, so the team agreed an estimate of 25,000 per month')}
+for frm, to in MOVE.items():
+    for x in missing:
+        if isinstance(x, dict) and x.get('details'): x['details'] = re.sub(r'\b' + frm + r'\b', to, x['details'])
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
