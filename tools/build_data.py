@@ -70,6 +70,11 @@ for frm, to in MOVE.items():
     A = next(u for u in units if u['id'] == frm); B = next(u for u in units if u['id'] == to)
     A['id'], B['id'] = to, frm; A['floor'], B['floor'] = B['floor'], A['floor']
     ia, ib = units.index(A), units.index(B); units[ia], units[ib] = B, A
+# Apartments that don't exist: floor 22 has 2201-2206, floor 23 has 2301-2303, floor 24 has 2401-2402, in B and C (Rawezh, 9 Dec 2026).
+# Their rows are kept in website/archive/Removed records.xlsx.
+NOT_REAL = {f'{b}{f}{n:02d}' for b in 'BC' for f, last in ((22, 6), (23, 3), (24, 2)) for n in range(last + 1, 10)}
+REMOVED_UNITS = [u for u in units if u['id'] in NOT_REAL]
+units = [u for u in units if u['id'] not in NOT_REAL]
 UB = {u['id']: u for u in units}
 CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
 for k, v in CN.items():   # resident typed under the wrong apartment in the old list (Rawezh)
