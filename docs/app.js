@@ -969,10 +969,12 @@ function build() {
     // Zenner gas card system (9 Dec 2026): recharges counted there vs LPG lines in our cash book. The cash book starts in July,
     // so only accounts opened from July can be compared. Gas bought in an apartment we count as empty is flagged.
     if (u.gas && u.gas.length) {
-      const opened = u.gas.map(g => g.opened).sort()[0], zt = u.gas.reduce((a, g) => a + (g.times || 0), 0);
-      const lines = u.tx.filter(x => x.cat === 'LPG gas & gas card' && x.inc && !(/card|کارت/i.test(x.desc || '') && !/LPG|m³|\dM/i.test(x.desc || ''))).length;
-      u.gasInfo = {opened, zt, lines, comparable: opened >= '2026-07-01'};
-      if (u.gasInfo.comparable && zt > lines) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges in the Zenner system do not exist in the cash book (Zenner {a}, cash book {b}; Zenner to 9 Dec, cash book to 7 Dec).', {n:zt - lines, a:zt, b:lines})});
+      const opened = u.gas.map(g => g.opened).sort()[0], rech = u.gasRech || [];
+      const miss = rech.filter(r => r.st === 'missing'), early = u.handover ? rech.filter(r => r.d < u.handover) : [];
+      const m3 = a => Math.round(a.reduce((x, r) => x + r.m3, 0) * 10) / 10, list = a => a.map(r => `${r.d} ${fmt1(r.m3)} m³`).join(', ');
+      u.gasInfo = {opened, n:rech.length || u.gas.reduce((a, g) => a + (g.times || 0), 0), m3:m3(rech), miss, early, list};
+      if (miss.length) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges ({m} m³) in the Zenner system do not exist in the cash book: {l}', {n:miss.length, m:fmt1(m3(miss)), l:list(miss)})});
+      if (early.length) u.issues.push({kind:'Gas bought before the security clearance', bad:true, text:t('Gas was bought {n} times ({m} m³) before the security clearance date {d}, from {f}.', {n:early.length, m:fmt1(m3(early)), d:u.handover, f:early[0].d})});
       if (!u.lived && !u.vip) u.issues.push({kind:'Gas bought but counted as empty', bad:true, text:t('This apartment has a gas card account (opened {d}), but the site counts it as empty, so no service fee is charged.', {d:opened})});
     }
     // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
@@ -1683,7 +1685,7 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
-      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.zt})}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}</dd>

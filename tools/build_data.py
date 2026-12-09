@@ -378,6 +378,10 @@ if os.path.exists(ZEN):
             u['inhabited'] = 'Yes'; u['evidence'] = f'buys gas (Zenner card from {first})'
             if not u.get('feeStart'): u['feeStart'] = first
     config['zennerAsOf'] = '2026-12-09'
+    ZR = os.path.join(os.path.dirname(ZEN), 'recharges-by-apartment.json')   # each Zenner recharge, matched to cash book lines (+-3 days)
+    if os.path.exists(ZR):
+        for k, v in json.load(open(ZR)).items():
+            if k in UZ: UZ[k]['gasRech'] = v
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
