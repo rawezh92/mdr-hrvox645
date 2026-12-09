@@ -62,13 +62,14 @@ for u in units:
     if u['id'] in FIX: u.update(FIX[u['id']])
 # Building B contact list (4 handwritten pages, Rawezh, 8 Dec 2026): owner from the sale list, tenant, phone. Read from the file so
 # personal data stays out of the code. A newer phone becomes the main one; the older one is kept and shown.
-CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Building B contacts.xlsx')
+CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Building B contacts.xlsx|/mnt/project-files/website/contacts/Building C contacts.xlsx').split('|')
 CNOTES = os.environ.get('ST_CONTACT_NOTES', '/mnt/project-files/website/.secrets/contacts-notes.json')
-if os.path.exists(CONTACTS):
-    UB = {u['id']: u for u in units}
-    CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
-    for r in openpyxl.load_workbook(CONTACTS, data_only=True).active.iter_rows(min_row=2, values_only=True):
+UB = {u['id']: u for u in units}
+CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
+for cf in [f for f in CONTACTS if os.path.exists(f)]:
+    for r in openpyxl.load_workbook(cf, data_only=True).active.iter_rows(min_row=2, values_only=True):
         if not r[0] or r[0] not in UB: continue
+        if CN.get(r[0], {}).get('skip'): UB[r[0]]['contactCheck'] = CN[r[0]]['check']; continue
         u = UB[r[0]]; owner, tenant, ph = r[1], r[2], str(r[3] or '').strip()
         if owner: u['owner'] = owner
         u['tenant'] = tenant if tenant and tenant != owner else None
