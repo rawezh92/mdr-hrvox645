@@ -57,7 +57,9 @@ for r in rows('Units', 2):
 
 # corrections from Rawezh that the uploaded file lacks (5 Dec 2026). B901: Maria lives there, but the file has no resident, handover date
 # or meter reading. The fee start is left empty until the move-in date is known, so nothing is charged by guess.
-FIX = {'B901': dict(resident='ماریا (Maria)', inhabited='Yes', evidence='Rawezh, 5 Dec 2026: Maria is a resident', feeStart=None)}
+FIX = {'B901': dict(resident='ماریا (Maria)', inhabited='Yes', evidence='Rawezh, 5 Dec 2026: Maria is a resident', feeStart=None),
+       # Rawezh, 9 Dec 2026: C307 has its handover and clearance (dates not on file), so it is lived in; Building C fees start in December
+       'C307': dict(inhabited='Yes', evidence='Rawezh, 9 Dec 2026: has handover and security clearance', feeStart='2026-12-01')}
 for u in units:
     if u['id'] in FIX: u.update(FIX[u['id']])
 # Building B contact list (4 handwritten pages, Rawezh, 8 Dec 2026): owner from the sale list, tenant, phone. Read from the file so
