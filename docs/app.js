@@ -536,6 +536,66 @@ function followUp(v) {
     <p class="note small">${t('Check the apartment page before calling: payments typed today are already counted, but receipts not yet entered are not. Free and VIP apartments are not listed.')}</p>`));
 }
 
+/* ---------------- gas use and run-out estimate (Rawezh, 9 Dec 2026) ----------------
+   Each refill is assumed to be used up by the next one. Use changes with the season (boilers in winter):
+   cfg.gasSeason.idx holds one factor per month (1 = yearly average), fitted from all Zenner refills by tools/gas_season.py.
+   Refills: the Zenner export up to cfg.zennerAsOf, then LPG lines typed in the cash book after that day.
+   Refills before the security clearance date are left out (may be an earlier resident). */
+const isoAdd = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const isoDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+function gasModel(u) {
+  const G = D.config.gasSeason; if (!G || !G.idx) return null;
+  const f = iso => G.idx[+iso.slice(5, 7) - 1], asOf = D.config.zennerAsOf || '';
+  const by = {};
+  for (const r of u.gasRech || []) if (r.m3 > 0 && (!u.handover || r.d >= u.handover)) by[r.d] = (by[r.d] || 0) + r.m3;
+  for (const x of u.tx) if (x.date && x.date > asOf) for (const [k, q] of soldOf(x)) if (k === 'lpg' && q > 0) by[x.date] = (by[x.date] || 0) + q;
+  const ev = Object.entries(by).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  if (!ev.length) return null;
+  const expo = (a, b) => { let x = 0; for (let d = a; d < b; d = isoAdd(d, 1)) x += f(d); return x; };
+  const iv = [];
+  for (let i = 1; i < ev.length; i++) { const n = isoDays(ev[i - 1][0], ev[i][0]); if (n >= 3 && n <= 200) iv.push({q:ev[i - 1][1], from:ev[i - 1][0], to:ev[i][0], e:expo(ev[i - 1][0], ev[i][0])}); }
+  const use = iv.slice(-4), last = ev[ev.length - 1];
+  if (!use.length) return {n:ev.length, intervals:0, last:last[0], lastM3:last[1]};
+  const base = use.reduce((a, x) => a + x.q, 0) / use.reduce((a, x) => a + x.e, 0);
+  let rem = last[1], d = last[0], k = 0;
+  while (rem > 0 && k++ < 400) { rem -= base * f(d); d = isoAdd(d, 1); }
+  const sure = use.length >= 3 ? 'good' : use.length === 2 ? 'fair' : 'rough';
+  const pm = (G.accDays || {})[String(Math.min(3, use.length))] || 10;
+  const today = todayISO();
+  return {n:ev.length, intervals:use.length, since:use[0].from, last:last[0], lastM3:last[1], base, now:base * f(today), summer:base * Math.min(...G.idx), winter:base * Math.max(...G.idx),
+    out:d, pm, sure, late:isoDays(d, today) > 21};
+}
+function nextFriday(iso) { const wd = new Date(iso + 'T12:00:00Z').getUTCDay(); return isoAdd(iso, (5 - wd + 7) % 7); }
+function gasSoonList() {   // apartments with an estimate, sorted by run-out date
+  return M.unitList.filter(u => u.gasUse && u.gasUse.out && u.lived).map(u => ({u, g:u.gasUse})).sort((a, b) => a.g.out < b.g.out ? -1 : 1);
+}
+function fridayList() {   // likely to run out on the coming Friday (office closed): remind them on Thursday
+  const fr = nextFriday(todayISO());
+  return {fr, list:gasSoonList().filter(x => x.g.sure !== 'rough' && !x.g.late && isoDays(x.g.out, fr) <= x.g.pm && isoDays(fr, x.g.out) <= x.g.pm && x.g.out >= isoAdd(todayISO(), -3))
+    .sort((a, b) => Math.abs(isoDays(a.g.out, fr)) - Math.abs(isoDays(b.g.out, fr)))};
+}
+function gasWaText(u, fr) {
+  return `سڵاو${u.resident ? ' بەڕێز ' + u.resident : ''}،\nئێمە سێرڤیس تایمین لە قەیوان میرادۆر. بەپێی پڕکردنەوەکانی پێشووت، لەوانەیە غازی شوقەی ${u.id} نزیکەی ڕۆژی هەینی (${kd(+fr.slice(8, 10))}/${kd(+fr.slice(5, 7))}) تەواو بێت. هەینی ئۆفیسەکەمان داخراوە، بۆیە تکایە ئەمڕۆ یان پێش هەینی سەردانمان بکە بۆ پڕکردنەوەی کارتەکەت. ئەگەر پێشتر پڕت کردۆتەوە، ئەم نامەیە پشتگوێ بخە. سوپاس.`;
+}
+function gasView(v) {
+  const {fr, list} = fridayList(), all = gasSoonList(), today = todayISO(), G = D.config.gasSeason || {};
+  const W = S.gasW || (S.gasW = 'soon');
+  v.append(h(`<div class="head"><div><h1>${t('Gas use')}</h1><p>${t('Estimated from each apartment\'s gas card refills. Gas use is about three times higher in winter (boilers) than in summer (cooking), so the estimate follows the month. The office is closed on Friday: remind these residents on Thursday.')}</p></div><div class="toolbar" id="tb"></div></div>`));
+  $('#tb', v).append(seg([['soon', t('Friday')], ['all', t('All estimates')], ['late', t('Should have run out')]], W, x => { S.gasW = x; render(); }));
+  const sureTxt = g => `<span class="pill ${g.sure === 'good' ? 'ok' : g.sure === 'fair' ? '' : 'warn'}">${t('sure: ' + g.sure)}</span>`;
+  const row = (x, wa) => { const u = x.u, g = x.g, ph = waPhone(u.phone); return `<tr><td><a href="#/unit/${u.id}"><b>${u.id}</b></a></td><td class="rtl">${esc(u.resident || '—')}<div class="faint small" dir="ltr">${esc(u.phone || '')}</div></td>
+    <td>${g.out} <span class="faint small">± ${g.pm} ${t('days')}</span></td><td class="n">${fmt1(Math.round(g.now * 100) / 100)}</td><td class="small">${t('{m} m³ on {d}', {m:fmt1(g.lastM3), d:g.last})}<br><span class="faint">${t('{n} refills', {n:g.n})}</span></td><td>${sureTxt(g)}</td>
+    <td class="fu-act">${ph ? `<a class="btn sm" href="tel:+${ph}">📞 ${t('Call')}</a>${wa ? `<a class="btn sm wa" href="https://wa.me/${ph}?text=${encodeURIComponent(gasWaText(u, fr))}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}` : `<span class="pill warn">${t(u.phone ? 'Check the phone number' : 'No phone')}</span>`}</td></tr>`; };
+  const head = `<thead><tr><th>${t('Apt')}</th><th>${t('Resident')}</th><th>${t('Likely to run out')}</th><th class="n">${t('m³ per day now')}</th><th>${t('Last refill')}</th><th>${t('How sure')}</th><th>${t('Contact')}</th></tr></thead>`;
+  const rows = W === 'soon' ? list : W === 'late' ? all.filter(x => x.g.late) : all.filter(x => !x.g.late);
+  v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('May run out on Friday {d}', {d:fr})}</div><div class="value">${list.length}</div><div class="sub">${t('remind them on Thursday {d}', {d:isoAdd(fr, -1)})}</div></div>
+    <div class="card kpi"><div class="label">${t('Apartments with an estimate')}</div><div class="value">${all.length}</div><div class="sub">${t('at least two refills')}</div></div>
+    <div class="card kpi"><div class="label">${t('Should have run out')}</div><div class="value">${all.filter(x => x.g.late).length}</div><div class="sub">${t('3 weeks past the estimate: refill not recorded, away, or another card')}</div></div></div>`));
+  v.append(h(rows.length ? `<div class="card flush" style="margin-top:14px"><div class="tbl-wrap"><table class="fu">${head}<tbody>${rows.map(x => row(x, W === 'soon')).join('')}</tbody></table></div></div>` : `<p class="muted" style="margin-top:14px">${t('Nobody here.')}</p>`));
+  v.append(h(`<p class="note small">${t('How it works: the gas bought at one refill is taken as used up by the next refill, and the last 4 refill gaps are averaged after adjusting for the month. People often refill before the card is empty, so the real run-out is usually a little later. "Good" = 3 or more gaps, "fair" = 2; one gap is too rough for the Friday list. ± is the typical error when this was tested on past refills. Refills before the security clearance date are not used. Source: {s}; refills typed in the cash book after {d} are added.', {s:esc(G.source || 'Zenner'), d:D.config.zennerAsOf || ''})}</p>
+    <p class="note small">${t('Use by month (1 = yearly average)')}: ${(G.idx || []).map((x, i) => `${mShort('2026-' + String(i + 1).padStart(2, '0'))} ${fmt1(x)}`).join(' · ')}</p>`));
+}
+
 /* ---------------- monthly close: one-page report for head office ---------------- */
 function monthSnap(m) {   // amounts and apartment counts only, no names or phones (safe for a share link)
   const o = M.byMonth[m] || {inc:0, exp:0, incCat:{}, expCat:{}};
@@ -973,6 +1033,7 @@ function build() {
       const miss = rech.filter(r => r.st === 'missing'), early = u.handover ? rech.filter(r => r.d < u.handover) : [];
       const m3 = a => Math.round(a.reduce((x, r) => x + r.m3, 0) * 10) / 10, list = a => a.map(r => `${r.d} ${fmt1(r.m3)} m³`).join(', ');
       u.gasInfo = {opened, n:rech.length || u.gas.reduce((a, g) => a + (g.times || 0), 0), m3:m3(rech), miss, early, list};
+      u.gasUse = gasModel(u);
       if (miss.length) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges ({m} m³) in the Zenner system do not exist in the cash book: {l}', {n:miss.length, m:fmt1(m3(miss)), l:list(miss)})});
       // not an accusation: the card may belong to an earlier resident or another person (Rawezh, 9 Dec 2026)
       if (early.length) u.issues.push({kind:'To check: gas before the security clearance', text:t('The gas card linked to this apartment (by {h}, name in Zenner: {nm}) was recharged {n} times ({m} m³) before the security clearance date {d}, from {f}. It may be an earlier resident or another person: check before acting.', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', '), n:early.length, m:fmt1(m3(early)), d:u.handover, f:early[0].d})});
@@ -1471,7 +1532,7 @@ function quickFind(q) {
 })();
 
 /* ---------------- router ---------------- */
-const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, close:closeView, biz:bizView, flag:flagView, activity:activityView, admin:adminView, reports:reportsView, issues, settings};
+const routes = {dashboard, units:unitsView, unit:unitView, ledger, entry, readings:readingsView, count:countView, follow:followUp, gas:gasView, close:closeView, biz:bizView, flag:flagView, activity:activityView, admin:adminView, reports:reportsView, issues, settings};
 function render() {
   if (!D) return;
   const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
@@ -1548,7 +1609,7 @@ function dashboard(v) {
   const fl = {}; for (const u of M.unitList) for (const x of u.issues) { const k = x.kind; fl[k] = fl[k] || {n:0, bad:0, units:new Set()}; fl[k].n++; if (x.bad) fl[k].bad++; fl[k].units.add(u.id); }
   const flags = Object.entries(fl).sort((a, b) => b[1].bad - a[1].bad || b[1].n - a[1].n);
   if (flags.length) v.append(h(`<div class="card flags" style="margin-bottom:14px"><div class="card-head"><h2>⚑ ${t('Flags to check')} <span class="faint">(${flags.reduce((a, x) => a + x[1].n, 0)})</span></h2><a class="btn sm" href="#/issues">${t('Open the Issues page')}</a></div>
-    <div class="flag-chips">${(() => { const ow = owingList(); return ow.length ? `<a class="flag-chip bad" href="#/follow"><b>${ow.length}</b> ${t('Owe 2 months or more')} <span class="small">· ${fmtK(ow.reduce((a, x) => a + x.svc + x.el, 0))} IQD</span></a>` : ''; })()}${flags.map(([k, x]) => `<a class="flag-chip ${x.bad ? 'bad' : ''}" href="#/flag/${encodeURIComponent(k)}"><b>${x.units.size}</b> ${esc(t(k))}</a>`).join('')}</div></div>`));
+    <div class="flag-chips">${(() => { const ow = owingList(); return ow.length ? `<a class="flag-chip bad" href="#/follow"><b>${ow.length}</b> ${t('Owe 2 months or more')} <span class="small">· ${fmtK(ow.reduce((a, x) => a + x.svc + x.el, 0))} IQD</span></a>` : ''; })()}${(() => { const f = fridayList(); return f.list.length ? `<a class="flag-chip" href="#/gas"><b>${f.list.length}</b> 🔥 ${t('May run out on Friday {d}', {d:f.fr})}</a>` : ''; })()}${flags.map(([k, x]) => `<a class="flag-chip ${x.bad ? 'bad' : ''}" href="#/flag/${encodeURIComponent(k)}"><b>${x.units.size}</b> ${esc(t(k))}</a>`).join('')}</div></div>`));
   v.append(h(`<div class="grid kpis">
     <div class="card kpi"><div class="label">Income</div><div class="value">${fmtK(inc)}<small>IQD</small></div><div class="sub">${fmt(inc)} ${t('IQD')}</div></div>
     <div class="card kpi"><div class="label">Expenses</div><div class="value">${fmtK(exp)}<small>IQD</small></div><div class="sub">${fmt(exp)} ${t('IQD')}</div></div>
@@ -1686,7 +1747,7 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
-      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}${u.gasUse && u.gasUse.intervals ? `<br>${t('Uses about {x} m³ a day now ({s} in summer, {w} in winter)', {x:fmt1(Math.round(u.gasUse.now * 100) / 100), s:fmt1(Math.round(u.gasUse.summer * 100) / 100), w:fmt1(Math.round(u.gasUse.winter * 100) / 100)})} · ${u.gasUse.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:u.gasUse.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:u.gasUse.out, p:u.gasUse.pm})} <span class="pill">${t('sure: ' + u.gasUse.sure)}</span> <a class="small" href="#/gas">${t('Gas use')}</a>` : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>

@@ -380,6 +380,8 @@ if os.path.exists(ZEN):
             u['inhabited'] = 'Yes'; u['evidence'] = f'buys gas (Zenner card from {first})'
             if not u.get('feeStart'): u['feeStart'] = first
     config['zennerAsOf'] = '2026-12-09'
+    GS = os.path.join(os.path.dirname(ZEN), 'gas-season.json')   # month factors for gas use (tools/gas_season.py)
+    if os.path.exists(GS): config['gasSeason'] = {k: v for k, v in json.load(open(GS)).items() if k in ('idx', 'accDays', 'source')}
     ZR = os.path.join(os.path.dirname(ZEN), 'recharges-by-apartment.json')   # each Zenner recharge, matched to cash book lines (+-3 days)
     if os.path.exists(ZR):
         for k, v in json.load(open(ZR)).items():
