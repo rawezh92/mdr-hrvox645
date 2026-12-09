@@ -1412,7 +1412,7 @@ function enDesc(s) {
   x = x.replace(/[A-Za-z]+/g, w => EN_WORDS[w.toLowerCase()] || w).replace(/\s+y\s+/gi, ' ').replace(/\b(car )+car sticker/gi, 'car sticker').replace(/\b(car sticker)( car sticker)+/gi, '$1');
   return x.charAt(0).toUpperCase() + x.slice(1);
 }
-const flagTxt = f => String(f || '').replace(/date fixed: ([^;]+)/, (m, x) => t('Date corrected (the cash book says "{x}")', {x:x.trim()}));
+const flagTxt = f => String(f || '').split('; ').map(p => /^date fixed: /.test(p) ? t('Date corrected (the cash book says "{x}")', {x:p.slice(12).trim()}) : t(p)).join('; ');
 const descCell = s => {
   const o = String(s || '');
   if (LANG !== 'en') { const k = kuDesc(o).replace(/(\S)\s+y\s+(?=\S)/gi, '$1ی '); return k === o ? esc(o) : `<span title="${esc(o)}">${esc(k)}</span>`; }

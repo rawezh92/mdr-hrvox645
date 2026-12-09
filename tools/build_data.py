@@ -391,7 +391,10 @@ DISC = os.environ.get('ST_DISCOUNTS', '/mnt/project-files/website/.secrets/disco
 if os.path.exists(DISC):
     dj = json.load(open(DISC))
     for t in tx:
-        if str(t.get('id')) in dj: t['discount'] = dj[str(t['id'])]['discount']
+        x = dj.get(str(t.get('id')))
+        if not x: continue
+        if x.get('discount'): t['discount'] = x['discount']
+        if x.get('check'): t['flags'] = '; '.join(f for f in (t.get('flags'), x['check']) if f)
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
