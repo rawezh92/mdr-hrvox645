@@ -966,6 +966,15 @@ function build() {
     u.special = (cfg.special || {})[u.id] || null;
     u.vip = cfg.vipNoFee.includes(u.id) || /VIP/i.test(u.sold || '') || (u.special && u.special.type === 'free');
     u.lived = u.inhabited === 'Yes' || u.inhabited === 'Likely';
+    // Zenner gas card system (9 Dec 2026): recharges counted there vs LPG lines in our cash book. The cash book starts in July,
+    // so only accounts opened from July can be compared. Gas bought in an apartment we count as empty is flagged.
+    if (u.gas && u.gas.length) {
+      const opened = u.gas.map(g => g.opened).sort()[0], zt = u.gas.reduce((a, g) => a + (g.times || 0), 0);
+      const lines = u.tx.filter(x => x.cat === 'LPG gas & gas card' && x.inc && !(/card|کارت/i.test(x.desc || '') && !/LPG|m³|\dM/i.test(x.desc || ''))).length;
+      u.gasInfo = {opened, zt, lines, comparable: opened >= '2026-07-01'};
+      if (u.gasInfo.comparable && zt > lines) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges in the Zenner system do not exist in the cash book (Zenner {a}, cash book {b}; Zenner to 9 Dec, cash book to 7 Dec).', {n:zt - lines, a:zt, b:lines})});
+      if (!u.lived && !u.vip) u.issues.push({kind:'Gas bought but counted as empty', bad:true, text:t('This apartment has a gas card account (opened {d}), but the site counts it as empty, so no service fee is charged.', {d:opened})});
+    }
     // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
     if (u.lived && !u.vip && !u.handover && u.building !== 'G') u.issues.push({kind:'No security clearance date', text:t('Lived in, but no security clearance (Asayish) date is on file. Fees start at the building start month until the date is known.')});
     u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
@@ -1674,6 +1683,7 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${u.gas.map(g => esc(g.no.replace(/^0+/, '#'))).join(', ')} · ${t('opened {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.zt})}${u.gasInfo.comparable ? ' · ' + t('cash book {n}', {n:u.gasInfo.lines}) : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}</dd>

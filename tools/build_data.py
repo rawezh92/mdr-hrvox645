@@ -359,6 +359,14 @@ config['elecEst'] = {'B305': dict(date='2026-12-08', at='2026-12-07', months=['2
 for frm, to in MOVE.items():
     for x in missing:
         if isinstance(x, dict) and x.get('details'): x['details'] = re.sub(r'\b' + frm + r'\b', to, x['details'])
+# Zenner gas card accounts matched to apartments by phone or name (exports of 9 Dec 2026). Accounts we could not match
+# (family members, earlier residents, tests) stay only in the private file, never on the site (Rawezh, 9 Dec 2026).
+ZEN = os.environ.get('ST_ZENNER', '/mnt/project-files/website/zenner/zenner-accounts.json')
+if os.path.exists(ZEN):
+    UZ = {u['id']: u for u in units}; zj = json.load(open(ZEN))
+    for x in zj['matched']:
+        if x['apt'] in UZ: UZ[x['apt']].setdefault('gas', []).append({k: x[k] for k in ('no', 'name', 'opened', 'times')})
+    config['zennerAsOf'] = '2026-12-09'
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
