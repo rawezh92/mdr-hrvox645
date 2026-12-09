@@ -66,6 +66,10 @@ CONTACTS = os.environ.get('ST_CONTACTS', '/mnt/project-files/website/contacts/Bu
 CNOTES = os.environ.get('ST_CONTACT_NOTES', '/mnt/project-files/website/.secrets/contacts-notes.json')
 UB = {u['id']: u for u in units}
 CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
+for k, v in CN.items():   # resident typed under the wrong apartment in the old list (Rawezh)
+    if v.get('clear') and k in UB:
+        for f in ('resident', 'phone', 'ownerTenant'): UB[k].pop(f, None)
+        UB[k]['contactCheck'] = v.get('check')
 for cf in [f for f in CONTACTS if os.path.exists(f)]:
     for r in openpyxl.load_workbook(cf, data_only=True).active.iter_rows(min_row=2, values_only=True):
         if not r[0] or r[0] not in UB: continue
