@@ -548,14 +548,15 @@ function gasModel(u) {
   const f = iso => G.idx[+iso.slice(5, 7) - 1], asOf = D.config.zennerAsOf || '';
   const by = {};
   for (const r of u.gasRech || []) if (r.m3 > 0 && (!u.handover || r.d >= u.handover)) by[r.d] = (by[r.d] || 0) + r.m3;
-  for (const x of u.tx) if (x.date && x.date > asOf) for (const [k, q] of soldOf(x)) if (k === 'lpg' && q > 0) by[x.date] = (by[x.date] || 0) + q;
+  const zen = !!(u.gas && u.gas.length);
+  for (const x of u.tx) if (x.date && (zen ? x.date > asOf : (!u.handover || x.date >= u.handover))) for (const [k, q] of soldOf(x)) if (k === 'lpg' && q > 0) by[x.date] = (by[x.date] || 0) + q;
   const ev = Object.entries(by).sort((a, b) => a[0] < b[0] ? -1 : 1);
   if (!ev.length) return null;
   const expo = (a, b) => { let x = 0; for (let d = a; d < b; d = isoAdd(d, 1)) x += f(d); return x; };
   const iv = [];
   for (let i = 1; i < ev.length; i++) { const n = isoDays(ev[i - 1][0], ev[i][0]); if (n >= 3 && n <= 200) iv.push({q:ev[i - 1][1], from:ev[i - 1][0], to:ev[i][0], e:expo(ev[i - 1][0], ev[i][0])}); }
   const use = iv.slice(-4), last = ev[ev.length - 1];
-  if (!use.length) return {n:ev.length, intervals:0, last:last[0], lastM3:last[1]};
+  if (!use.length) return {n:ev.length, intervals:0, last:last[0], lastM3:last[1], zen};
   const base = use.reduce((a, x) => a + x.q, 0) / use.reduce((a, x) => a + x.e, 0);
   let rem = last[1], d = last[0], k = 0;
   while (rem > 0 && k++ < 400) { rem -= base * f(d); d = isoAdd(d, 1); }
@@ -563,7 +564,7 @@ function gasModel(u) {
   const pm = (G.accDays || {})[String(Math.min(3, use.length))] || 10;
   const today = todayISO();
   return {n:ev.length, intervals:use.length, since:use[0].from, last:last[0], lastM3:last[1], base, now:base * f(today), summer:base * Math.min(...G.idx), winter:base * Math.max(...G.idx),
-    out:d, pm, sure, late:isoDays(d, today) > 21};
+    out:d, pm, sure, late:isoDays(d, today) > 21, zen};
 }
 function nextFriday(iso) { const wd = new Date(iso + 'T12:00:00Z').getUTCDay(); return isoAdd(iso, (5 - wd + 7) % 7); }
 function gasSoonList() {   // apartments with an estimate, sorted by run-out date
@@ -1033,12 +1034,12 @@ function build() {
       const miss = rech.filter(r => r.st === 'missing'), early = u.handover ? rech.filter(r => r.d < u.handover) : [];
       const m3 = a => Math.round(a.reduce((x, r) => x + r.m3, 0) * 10) / 10, list = a => a.map(r => `${r.d} ${fmt1(r.m3)} m³`).join(', ');
       u.gasInfo = {opened, n:rech.length || u.gas.reduce((a, g) => a + (g.times || 0), 0), m3:m3(rech), miss, early, list};
-      u.gasUse = gasModel(u);
       if (miss.length) u.issues.push({kind:'Gas not in the cash book', bad:true, text:t('{n} gas recharges ({m} m³) in the Zenner system do not exist in the cash book: {l}', {n:miss.length, m:fmt1(m3(miss)), l:list(miss)})});
       // not an accusation: the card may belong to an earlier resident or another person (Rawezh, 9 Dec 2026)
       if (early.length) u.issues.push({kind:'To check: gas before the security clearance', text:t('The gas card linked to this apartment (by {h}, name in Zenner: {nm}) was recharged {n} times ({m} m³) before the security clearance date {d}, from {f}. It may be an earlier resident or another person: check before acting.', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', '), n:early.length, m:fmt1(m3(early)), d:u.handover, f:early[0].d})});
       if (!u.lived && !u.vip) u.issues.push({kind:'Gas bought but counted as empty', bad:true, text:t('This apartment has a gas card account (opened {d}), but the site counts it as empty, so no service fee is charged.', {d:opened})});
     }
+    u.gasUse = gasModel(u);
     // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
     if (u.lived && !u.vip && !u.handover && u.building !== 'G') u.issues.push({kind:'No security clearance date', text:t('Lived in, but no security clearance (Asayish) date is on file. Fees start at the building start month until the date is known.')});
     u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
@@ -1211,7 +1212,7 @@ function build() {
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
     for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
     for (const p of u.doublePaid) u.issues.push({kind:'Paid twice?', text:`${mLabel(p.m)} service fee appears in payments #${p.a} and #${p.b}`, bad:true});
-    for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${t.flags}`});
+    for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${flagTxt(t.flags)}`});
     if (u.tx.some(t => t.inc) && u.sold === 'No') u.issues.push({kind:'Status', text:'Payments recorded but the sales list says not sold'});
     if (u.lived && !u.phone && u.owed > 0) u.issues.push({kind:'Contact', text:'Owes money but has no phone number on file'});
     if (u.lived && !u.bills.length && u.building === 'B') u.issues.push({kind:'No meter reading', text:'Lived in but no meter reading on file'});
@@ -1399,7 +1400,26 @@ function kuWords(n) {   // whole numbers to Sorani words, e.g. 115000 -> سەد 
 /* Kurdish written in Latin letters in old cash-book descriptions, shown in Kurdish script (the data itself is not changed) */
 const KU_WORDS = {bo:'بۆ',ba:'بە',la:'لە',w:'و',aw:'ئەو',awe:'ئەوە',yak:'یەک',hamu:'هەموو',kak:'کاک',xadamat:'خزمەتگوزاری',xadamaty:'خزمەتگوزاری',xzmat:'خزمەت',xzmatguzari:'خزمەتگوزاری',karaba:'کارەبا',karabay:'کارەبای',kareba:'کارەبا',mangi:'مانگی',mangy:'مانگی',mange:'مانگی',mang:'مانگ',mangakan:'مانگەکان',paray:'پارەی',para:'پارە',qarz:'قەرز',qarzi:'قەرزی',kon:'کۆن',hazar:'هەزار',kart:'کارت',karty:'کارتی',karti:'کارتی',cardi:'کارتی',carti:'کارتی',xaz:'غاز',ghaz:'غاز',gaz:'غاز',gass:'غاز',sayara:'سەیارە',sticker:'ستیکەر',stekary:'ستیکەری',stikar:'ستیکەر',krekar:'کرێکار',krekari:'کرێکاری',krey:'کرێی',kreyi:'کرێی',rozh:'ڕۆژ',xol:'خۆڵ',xoll:'خۆڵ',baxawan:'باخەوان',baxcha:'باخچە',hadeqa:'حەدیقە',hadiqa:'حەدیقە',xawen:'خاوەن',shuqa:'شوقە',shuqay:'شوقەی',banzin:'بەنزین',banzen:'بەنزین',bastani:'بەستنی',bastany:'بەستنی',bastn:'بەستن',bastni:'بەستنی',bastny:'بەستنی',ghasala:'غەسالە',gasala:'غەسالە',xzmatguzary:'خزمەتگوزاری',wasl:'وەسڵ',xwardn:'خواردن',xwardnawa:'خواردنەوە',pedaweste:'پێداویستی',pedawesty:'پێداویستی',pedawesti:'پێداویستی',xalat:'خەڵات',pak:'پاک',pakrdnawa:'پاککردنەوە',pakkrdnawa:'پاککردنەوە',krdnaway:'کردنەوەی',krdni:'کردنی',alaga:'عەلاگە',alagay:'عەلاگەی',shex:'شێخ',darga:'دەرگا',daftar:'دەفتەر',tankari:'تانکەری',companyay:'کۆمپانیای',jyawaz:'جیاواز',kesy:'کیسی',kisi:'کیسی'};
 const kuDesc = s => String(s || '').replace(/[A-Za-z]+/g, w => KU_WORDS[w.toLowerCase()] || w);
-const descCell = s => { const k = kuDesc(s); return k === String(s || '') ? esc(s) : `<span title="${esc(s)}">${esc(k)}</span>`; };
+// English / Arabic reading of the cash book's Latin-typed Kurdish (Rawezh, 9 Dec 2026: show "Car sticker", with the real text in quotes)
+const DESC_PHRASES = [[/\b(sticker|stikar|stekar|stekary|stickery)(\s+y)?\s+(sayara|sayarah)\b/gi, 'car sticker'], [/\bcar\s+sticker\b/gi, 'car sticker'], [/\b(xadamat|xzmat|xzmatguzari|xadamaty|xzmatguzary)\b/gi, 'service fee'],
+  [/\b(paray|para)\s+(karaba|kareba|karabay)\b/gi, 'electricity'], [/\b(elctricity|electricty)\b/gi, 'electricity'], [/\b(krekari|krekar)\s+(yak\s+)?rozh\b/gi, 'day worker'], [/\bxawen\s+krdnaway\b/gi, 'cleaning'], [/\b(pakrdnawa|pakkrdnawa)\b/gi, 'cleaning']];
+const EN_WORDS = {sticker:'car sticker', stikar:'car sticker', stekary:'car sticker', bo:'for', ba:'with', la:'from', w:'and', aw:'water', awe:'water', yak:'one', hamu:'all', karaba:'electricity', kareba:'electricity', karabay:'electricity', mangi:'month', mangy:'month', mange:'month', mang:'month', mangakan:'months',
+  paray:'payment', para:'payment', qarz:'debt', qarzi:'debt', kon:'old', kart:'card', karty:'card', karti:'card', cardi:'card', carti:'card', xaz:'gas', ghaz:'gas', gaz:'gas', xazi:'gas', sayara:'car', krekar:'worker', krekari:'worker', rozh:'day', xol:'soil', xoll:'soil', baxawan:'gardener', baxcha:'garden', shuqa:'apartment', shuqay:'apartment',
+  banzin:'petrol', banzen:'petrol', xwardn:'food', xwardnawa:'drinks', pedaweste:'supplies', pedawesty:'supplies', pedawesti:'supplies', xalat:'gift', darga:'door', daftar:'notebook', tankari:'tanker', kesy:'bag', kisi:'bag', alaga:'bags', alagay:'bags', ofiece:'office', ashya:'items', wasl:'receipt', bastn:'install', hdbox:'HD box'};
+function enDesc(s) {
+  let x = String(s || '');
+  for (const [re, w] of DESC_PHRASES) x = x.replace(re, w);
+  x = x.replace(/[A-Za-z]+/g, w => EN_WORDS[w.toLowerCase()] || w).replace(/\s+y\s+/gi, ' ').replace(/\b(car )+car sticker/gi, 'car sticker').replace(/\b(car sticker)( car sticker)+/gi, '$1');
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+const flagTxt = f => String(f || '').replace(/date fixed: ([^;]+)/, (m, x) => t('Date corrected (the cash book says "{x}")', {x:x.trim()}));
+const descCell = s => {
+  const o = String(s || '');
+  if (LANG !== 'en') { const k = kuDesc(o).replace(/(\S)\s+y\s+(?=\S)/gi, '$1ی '); return k === o ? esc(o) : `<span title="${esc(o)}">${esc(k)}</span>`; }
+  if (/[؀-ۿ]/.test(o) && !/[A-Za-z]{3}/.test(o)) return esc(o);
+  const e = enDesc(o);
+  return e.toLowerCase().replace(/\s+/g, ' ') === o.toLowerCase().replace(/\s+/g, ' ') ? esc(o) : `${esc(e)} <span class="faint small">"${esc(o.trim())}"</span>`;
+};
 const KU = k => (window.I18N.ckb && window.I18N.ckb[k]) || k;
 function invoiceHTML(e) {
   const u = e.unit && M.units.get(e.unit);
@@ -1747,7 +1767,7 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
-      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}${u.gasUse && u.gasUse.intervals ? `<br>${t('Uses about {x} m³ a day now ({s} in summer, {w} in winter)', {x:fmt1(Math.round(u.gasUse.now * 100) / 100), s:fmt1(Math.round(u.gasUse.summer * 100) / 100), w:fmt1(Math.round(u.gasUse.winter * 100) / 100)})} · ${u.gasUse.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:u.gasUse.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:u.gasUse.out, p:u.gasUse.pm})} <span class="pill">${t('sure: ' + u.gasUse.sure)}</span> <a class="small" href="#/gas">${t('Gas use')}</a>` : ''}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}${u.gasUse ? `<dt>${t('Gas use')}</dt><dd>${u.gasUse.intervals ? `${t('Uses about {x} m³ a day now ({s} in summer, {w} in winter)', {x:fmt1(Math.round(u.gasUse.now * 100) / 100), s:fmt1(Math.round(u.gasUse.summer * 100) / 100), w:fmt1(Math.round(u.gasUse.winter * 100) / 100)})}<br>${u.gasUse.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:u.gasUse.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:u.gasUse.out, p:u.gasUse.pm})} <span class="pill">${t('sure: ' + u.gasUse.sure)}</span>` : t('Only one refill so far ({m} m³ on {d}): not enough to estimate use.', {m:fmt1(u.gasUse.lastM3), d:u.gasUse.last})}<br><span class="small faint">${t(u.gasUse.zen ? 'From {n} refills (Zenner + cash book)' : 'From {n} refills in the cash book (no Zenner card linked)', {n:u.gasUse.n})} · <a href="#/gas">${t('Gas use')}</a></span></dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>
@@ -1776,7 +1796,7 @@ function unitView(v, id) {
   // payments
   const tx = u.tx.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   v.append(h(`<div class="card flush" style="margin-top:14px"><h2>Cash book lines</h2><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>#</th><th>Description</th><th>Category</th><th>Months</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody>
-    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
+    ${tx.map(x => `<tr><td>${x.date || '?'}</td><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${(x.months || []).map(mShort).join(', ') || (x.allMonths ? t('all months') : '')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No cash book lines for this apartment.</td></tr>'}
   </tbody></table></div></div>`));
 }
 
@@ -1810,7 +1830,7 @@ function ledger(v) {
     const rows = list.slice(st.page * PAGE, st.page * PAGE + PAGE);
     const th = (k, l, c = '') => `<th data-sort="${k}" class="${c}">${l}${st.sort === k ? `<span class="arr">${st.sdir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
     $('#tw', v).innerHTML = `<table><thead><tr>${th('id','#')}${th('date','Date')}${th('desc','Description')}${th('cat','Category')}${th('unit','Apt')}<th>Months</th>${th('inc','In','n')}${th('exp','Out','n')}<th>Source</th></tr></thead><tbody>
-      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(x.flags)}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
+      ${rows.map(x => `<tr><td class="faint">${x.local ? '<span class="pill info">new</span>' : x.id}</td><td style="white-space:nowrap">${x.date || '?'}</td><td class="wrap rtl">${descCell(x.desc)}${x.note ? `<br><span class="faint small">${esc(x.note)}</span>` : ''}${x.discount ? `<br><span class="pill ok">${t('Discount {x}', {x:fmt(x.discount)})}</span>` : ''}${x.flags ? `<br><span class="flag">${esc(flagTxt(x.flags))}</span>` : ''}</td><td>${esc(t(x.cat))}</td><td>${x.unit ? (M.units.has(x.unit) ? `<a href="#/unit/${x.unit}">${x.unit}</a>` : x.unit) : ''}</td><td>${(x.months || []).map(mShort).join(', ')}</td><td class="n">${x.inc ? fmt(x.inc) : ''}</td><td class="n">${x.exp ? fmt(x.exp) : ''}</td><td class="faint small">${x.local ? t('website') + (x.by ? ' · ' + esc(x.by) : '') : `${esc(x.sheet)} r${x.row}`}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No lines match.</td></tr>'}
     </tbody></table>`;
     $('#pg', v).innerHTML = pages > 1 ? `<button class="btn sm" ${st.page ? '' : 'disabled'} data-p="-1">${t('Previous page')}</button><span>${t('Page {a} of {b}', {a:st.page + 1, b:pages})}</span><button class="btn sm" ${st.page < pages - 1 ? '' : 'disabled'} data-p="1">Next</button>` : '';
     $$('#pg button', v).forEach(b => b.onclick = () => { st.page += +b.dataset.p; draw(); card.scrollIntoView({block:'start'}); });
@@ -2050,7 +2070,7 @@ function issues(v) {
   html += sec('Service amounts that differ from the fee table', fc.length, `<p class="note">Higher than the table (red) needs checking. Lower is allowed for discounts and part months, but each should be confirmed.</p>` + tbl(['Apartment','Source','Months','Paid','Table','Diff','Note'], fc.map(f => `<tr><td>${ua(f.unit)}</td><td>${esc(f.source)}</td><td>${esc(f.months)}</td><td class="n">${fmt(f.paid)}</td><td class="n">${fmt(f.tableAmount)}</td><td class="n" style="color:${f.diff > 0 ? 'var(--bad-text)' : 'var(--text-2)'};font-weight:600">${f.diff > 0 ? '+' : ''}${fmt(f.diff)}</td><td class="rtl">${esc(f.note || '')}</td></tr>`)), true, 'bad');
   html += sec('Meter readings with problems', mf.length, `<p class="note">Struck-out bills are not charged until the meter is checked.</p>` + tbl(['Apartment','Month','Previous','Current','kWh','Bill','Problem'], mf.map(b => `<tr><td>${ua(b.unit)}</td><td>${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${esc(b.flags)}</td></tr>`)), false);
   html += sec('Old colour sheet disagrees with the cash book (Building B)', cc.length, `<p class="note">The cash book wins unless a receipt says otherwise.</p>` + tbl(['Apartment','What to check'], cc.map(c => `<tr><td>${ua(c.unit)}</td><td>${esc(c.check).replace(/ \| /g, '<br>')}</td></tr>`)), false);
-  html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${descCell(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(t.flags)}</span></td></tr>`)), false);
+  html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${descCell(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(flagTxt(t.flags))}</span></td></tr>`)), false);
   const nop = M.unitList.filter(u => u.lived && !u.phone);
   html += sec('Lived in but no resident name or phone', nop.length, tbl(['Apartment','Why we think it is lived in'], nop.map(u => `<tr><td>${ua(u.id)}</td><td>${esc(u.evidence || '')}</td></tr>`)), false);
   html += sec('Missing-data checklist', D.missing.length, tbl(['#','Priority','What is missing','Details','How to find it'], D.missing.map(m => `<tr><td>${m.no}</td><td><span class="pill ${m.priority === 'High' ? 'bad' : m.priority === 'Medium' ? 'warn' : ''}">${esc(m.priority)}</span></td><td class="wrap">${esc(m.what)}</td><td class="wrap small">${esc(m.details || '')}</td><td class="small">${esc(m.how || '')}</td></tr>`)), false, 'info');

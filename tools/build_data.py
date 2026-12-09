@@ -386,6 +386,12 @@ if os.path.exists(ZEN):
     if os.path.exists(ZR):
         for k, v in json.load(open(ZR)).items():
             if k in UZ: UZ[k]['gasRech'] = v
+# discounts agreed per cash book line; the reason stays in the private file, only the amount goes on the site (Rawezh, 9 Dec 2026)
+DISC = os.environ.get('ST_DISCOUNTS', '/mnt/project-files/website/.secrets/discounts.json')
+if os.path.exists(DISC):
+    dj = json.load(open(DISC))
+    for t in tx:
+        if str(t.get('id')) in dj: t['discount'] = dj[str(t['id'])]['discount']
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
