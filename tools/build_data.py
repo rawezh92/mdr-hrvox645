@@ -75,6 +75,7 @@ CN = json.load(open(CNOTES)) if os.path.exists(CNOTES) else {}
 for k, v in CN.items():   # resident typed under the wrong apartment in the old list (Rawezh)
     if v.get('clear') and k in UB:
         for f in ('resident', 'phone', 'ownerTenant'): UB[k].pop(f, None)
+        UB[k]['inhabited'] = 'No'; UB[k]['feeStart'] = None; UB[k]['evidence'] = 'duplicate line in the old resident list'
         UB[k]['contactCheck'] = v.get('check')
 for cf in [f for f in CONTACTS if os.path.exists(f)]:
     for r in openpyxl.load_workbook(cf, data_only=True).active.iter_rows(min_row=2, values_only=True):
