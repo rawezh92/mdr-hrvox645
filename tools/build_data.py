@@ -328,7 +328,9 @@ for m in dec_rows():
 for i, m in enumerate(MANUAL):
     t0 = dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Recorded by Rawezh, {m["date"]}; not in the cash book yet. Do not enter it again.',
         dir='In', exp=0, allMonths=False, flags='recorded by the manager, not yet in the cash book'); t0.update(m); tx.append(t0)
-config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000}   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
+config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000, 'B1502': 100000}
+# B1502: discount, old debt 200,000 -> 100,000; Rawezh's total 483,750 on 10 Dec 2026 (site 483,662, 88 apart). Shown only as a discount.
+config['oldDebtDiscount'] = ['B1502']   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
 # B1804, cash book #222 (24 Aug) had no amount. Rawezh, 5 Dec 2026: it was 150,000 for the old debt (cut to 50,000) + June (98,058), rounded up.
 for t in tx:
     if t['id'] == 222 and t.get('unit') == 'B1804' and not t['inc']:

@@ -1141,7 +1141,7 @@ function build() {
     // unless the cash book shows the payment (the cash book wins). OLD_WAIVED: debts the team decided not to charge.
     const od0 = (D.oldDebt || []).find(x => x.unit === u.id), odo = (cfg.oldDebtOverride || {})[u.id];
     const od = od0 && odo != null ? {...od0, amount:odo, cut:od0.amount} : od0;
-    if (od && od.cut) u.issues.push({kind:'Old electricity debt', text:t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od.cut), b:fmt(od.amount)})});
+    if (od && od.cut) u.issues.push((cfg.oldDebtDiscount || []).includes(u.id) ? {kind:'Discount', text:t('Discount {x}', {x:fmt(od.cut - od.amount)}) + ' · ' + t('Old debt (before June)')} : {kind:'Old electricity debt', text:t('Old debt cut from {a} to {b} IQD by the team.', {a:fmt(od.cut), b:fmt(od.amount)})});
     if (od) el.old = OLD_WAIVED[u.id] ? {status:'waived', exp:od.amount, kwh:null, by:[], est:true, why:OLD_WAIVED[u.id]}
       : {status:od.status === 'paid' ? 'sheet' : 'due', exp:od.amount, kwh:null, by:[], est:true};
     // a cash book line with no amount never marks a bill paid; it is only flagged (B1804 #222, Rawezh, 5 Dec 2026)
