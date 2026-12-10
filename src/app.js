@@ -120,7 +120,8 @@ async function loadEnv() {
   if (!ENV) { const [a, b] = await Promise.all([fetch('data.enc.json', {cache:'no-cache'}), fetch('users.json', {cache:'no-cache'}), loadSlots()]); ENV = await a.json(); USERS = await b.json(); }
   return ENV;
 }
-const userNames = () => [...new Set([...Object.keys(USERS || {}), ...Object.keys(SLOTS.user)])];
+const GONE = ['Shekh Azad'];   // logins removed by the admin (10 Dec 2026); also blocks any copy saved online
+const userNames = () => [...new Set([...Object.keys(USERS || {}), ...Object.keys(SLOTS.user)])].filter(n => !GONE.includes(n));
 async function unwrapSlot(slot, pw) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   const kek = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:b64(slot.salt), iterations:slot.iter}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
@@ -128,7 +129,7 @@ async function unwrapSlot(slot, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function unwrap(name, pw) {   // a person's password opens their copy of the keys; a newer password set by the admin is tried first
-  const slots = [...(SLOTS.user[name] || []), USERS[name]].filter(Boolean), err = Object.assign(new Error('no user'), {name:'OperationError'});
+  const slots = GONE.includes(name) ? [] : [...(SLOTS.user[name] || []), USERS[name]].filter(Boolean), err = Object.assign(new Error('no user'), {name:'OperationError'});
   for (const slot of slots) { try { const k = await unwrapSlot(slot, pw); if (k && k.mk && k.name === name) return k; } catch (e) { if (!e || e.name !== 'OperationError') throw e; } }
   throw err;
 }
