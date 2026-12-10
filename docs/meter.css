@@ -16,7 +16,6 @@ main{max-width:640px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-i
 h2{font-size:16px;margin:18px 0 10px;color:var(--text-2);font-weight:600}
 .msg{margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--q-soft);color:var(--q);font-size:15px}
 .msg:empty{display:none}.msg.bad{background:var(--bad-soft);color:var(--bad)}.msg.ok{background:var(--good-soft);color:var(--good)}
-/* login */
 .names{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .name{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;border:2px solid var(--line);background:var(--card);font-weight:600;font-size:18px}
 .name.on{border-color:var(--red);background:var(--bad-soft)}
@@ -30,7 +29,6 @@ h2{font-size:16px;margin:18px 0 10px;color:var(--text-2);font-weight:600}
 .langs{display:flex;justify-content:center;gap:6px;margin-top:26px}
 .langs button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 12px;font-size:14px;color:var(--text-2)}
 .langs button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
-/* home */
 .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
 .seg button{border:0;background:transparent;padding:10px 18px;border-radius:10px;font-weight:700;font-size:17px}
@@ -53,7 +51,6 @@ h2{font-size:16px;margin:18px 0 10px;color:var(--text-2);font-weight:600}
 .apt.rej{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
 .apt i{position:absolute;top:-8px;inset-inline-end:-6px;font-style:normal;font-size:12px;background:var(--card);border-radius:999px;padding:0 4px;border:1px solid currentColor}
 .apt.dim{display:none}
-/* one apartment */
 .uh{display:flex;align-items:center;gap:12px}
 .uh h1{margin:0;font-size:36px;font-family:Inter,system-ui,sans-serif;flex:1;text-align:center}
 .back{color:var(--text);text-decoration:none;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}

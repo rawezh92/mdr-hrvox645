@@ -326,14 +326,14 @@ for m in dec_rows():
     m['flags'] = 'from the December cash sheet'
     MANUAL.append(m)
 for i, m in enumerate(MANUAL):
-    t0 = dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Told by Rawezh in chat, {m["date"]}; not in the cash book yet. Do not enter it again.',
-        dir='In', exp=0, allMonths=False, flags='recorded from chat, not yet in the cash book'); t0.update(m); tx.append(t0)
+    t0 = dict(id=f'M{i+1}', month=m['date'][:7], sheet='chat', row=None, no=None, receipt=None, note=f'Recorded by Rawezh, {m["date"]}; not in the cash book yet. Do not enter it again.',
+        dir='In', exp=0, allMonths=False, flags='recorded by the manager, not yet in the cash book'); t0.update(m); tx.append(t0)
 config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000}   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
 # B1804, cash book #222 (24 Aug) had no amount. Rawezh, 5 Dec 2026: it was 150,000 for the old debt (cut to 50,000) + June (98,058), rounded up.
 for t in tx:
     if t['id'] == 222 and t.get('unit') == 'B1804' and not t['inc']:
         t.update(inc=150000, months=['old', '2026-06'], note=((t.get('note') or '') + ' Amount 150,000 added by Rawezh, 5 Dec 2026: old debt (cut to 50,000) + June 98,058, rounded up.').strip(),
-                 flags='amount added from chat; the cash book line has no amount')
+                 flags='amount added by the manager; the cash book line has no amount')
 # things taken but not paid yet: owed on the apartment page until a payment of the same kind is entered (Rawezh, 5 Dec 2026)
 config['charges'] = [
     dict(unit='B1304', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='کاک هۆگر', by='Rawezh'),
