@@ -333,6 +333,8 @@ config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000, 'B1502': 100000}
 config['oldDebtDiscount'] = ['B1502']   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
 # B1804, cash book #222 (24 Aug) had no amount. Rawezh, 5 Dec 2026: it was 150,000 for the old debt (cut to 50,000) + June (98,058), rounded up.
 for t in tx:
+    if t['id'] == 760 and t.get('unit') == 'B1502':   # "[143.2KW]" is C1502's October bill (143.2 kWh); moved on Rawezh's word, 10 Dec 2026
+        t.update(unit='C1502', note=((t.get('note') or '') + ' Written as B1502 in the cash book; the 143.2 kWh is C1502\'s October bill. Corrected by Rawezh, 10 Dec 2026.').strip())
     if t['id'] == 222 and t.get('unit') == 'B1804' and not t['inc']:
         t.update(inc=150000, months=['old', '2026-06'], note=((t.get('note') or '') + ' Amount 150,000 added by Rawezh, 5 Dec 2026: old debt (cut to 50,000) + June 98,058, rounded up.').strip(),
                  flags='amount added by the manager; the cash book line has no amount')

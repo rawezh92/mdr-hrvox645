@@ -1234,6 +1234,9 @@ function build() {
     u.owed = Math.max(0, Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed - u.credit);
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
+    { const bb = u.bills.filter(b => b.billable); for (let i = 1; i < bb.length; i++) { const a = bb[i - 1], b = bb[i];   // readings that do not follow on (10 Dec 2026)
+      if (a.prev === b.prev && a.cur === b.cur && b.kwh) u.issues.push({kind:'Reading repeated', bad:true, text:t('{m2} has the same readings as {m1} ({p} → {c}, {k} kWh), so it may be billed twice ({x} IQD). Check the meter sheet.', {m1:mLabel(a.month), m2:mLabel(b.month), p:fmt1(b.prev), c:fmt1(b.cur), k:fmt1(b.kwh), x:fmt(b.bill)})});
+      else if (b.prev != null && b.prev !== 0 && a.cur > 0 && Math.abs(a.cur - b.prev) > 0.5) u.issues.push({kind:'Readings do not follow on', bad:true, text:t('{m1} ends at {a} but {m2} starts at {b} ({d} kWh {w}). One of the readings is probably wrong.', {m1:mLabel(a.month), m2:mLabel(b.month), a:fmt1(a.cur), b:fmt1(b.prev), d:fmt1(Math.abs(a.cur - b.prev)), w:t(b.prev < a.cur ? 'counted twice' : 'never billed')})}); } }
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
     for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
     for (const p of u.doublePaid) u.issues.push({kind:'Paid twice?', text:`${mLabel(p.m)} service fee appears in payments #${p.a} and #${p.b}`, bad:true});
