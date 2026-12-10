@@ -399,6 +399,10 @@ if os.path.exists(DISC):
         if x.get('discount'): t['discount'] = x['discount']
         if x.get('check'): t['flags'] = '; '.join(f for f in (t.get('flags'), x['check']) if f)
 config['decBook'] = DEC_BOOK
+# the manager's word on which electricity months are paid, over the old colour sheet
+config['elecOverride'] = {
+    'B1502': dict(paid=['2026-06'], notPaid=['2026-07', '2026-10'], why='Rawezh, 10 Dec 2026: only June electricity is paid; July and October were green in the old colour sheet by mistake.'),
+}
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()

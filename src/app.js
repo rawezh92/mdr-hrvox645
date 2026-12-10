@@ -1132,6 +1132,8 @@ function build() {
     if (ee) { for (const m of ee.months) el[m] = {status:'due', exp:ee.amount, kwh:null, by:[], est:true};
       u.issues.push({kind:'Estimated electricity', text:t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:ee.months.map(mLabel).join(', '), x:fmt(ee.amount)}) + (ee.why ? ' ' + ee.why : '')}); }
     const sheetEl = new Set(c ? c.elecGreen : []);
+    const eo = (cfg.elecOverride || {})[u.id];   // the manager's word beats the old colour sheet (B1502, 10 Dec 2026)
+    if (eo) for (const m of eo.notPaid || []) sheetEl.delete(m);
     const cG = (D.cGreen || []).filter(x => x.unit === u.id).map(x => x.month);   // green in the Tower C sheet
     for (const m of cG) sheetEl.add(m);
     const etx = u.tx.filter(t => t.cat === 'Electricity' && t.dir !== 'Out').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
@@ -1171,11 +1173,13 @@ function build() {
       let left = t.inc, used = 0;   // otherwise: earliest unpaid bills the old sheet does not already mark paid
       for (const m of open.sort((x, y) => (sheetEl.has(x) - sheetEl.has(y)) || x.localeCompare(y))) {
         if (used && left < el[m].exp * 0.5) break;
+        if (!used && left < el[m].exp * 0.5) { const x = el[m]; x.was = x.exp; x.exp -= left; x.part = (x.part || 0) + left; x.by.push(t.id); break; }   // a small payment only covers part of a bill (B1502, 10 Dec 2026)
         el[m].status = 'inferred'; el[m].by.push(t.id); left -= el[m].exp; used++;
         if (left <= 0) break;
       }
     }
     for (const m of sheetEl) if (el[m] && el[m].status === 'due') el[m].status = 'sheet';
+    if (eo) for (const m of eo.paid || []) if (el[m]) { const x = el[m]; if (x.was) x.exp = x.was; x.part = 0; x.status = 'told'; }
     if (sw && !sw.svcOnly) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') delete el[m];
     if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
       for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
@@ -1805,7 +1809,7 @@ function unitView(v, id) {
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' ? 'na' : 'paid';
-      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money'}[x.status]) + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager'}[x.status]) + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
