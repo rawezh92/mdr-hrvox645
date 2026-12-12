@@ -120,6 +120,15 @@ meter = []
 for r in rows('Meter bills', 2):
     meter.append(dict(unit=r[1], month=mkey(r[2]), prev=n(r[3]), cur=n(r[4]), kwh=n(r[5]), bill=n(r[6]),
         billable=(r[7] == 'Yes'), flags=s(r[8])))
+# Repeated readings are not errors (Rawezh, 12 Dec 2026): either nobody lives there (no usage), or the reading list was copied
+# and the old reading stays until the new one replaces it. A month that repeats the previous month's readings is not billed again.
+_last = {}
+for b in sorted(meter, key=lambda b: (b['unit'], b['month'] or '')):
+    if b['cur'] is not None and b['prev'] is not None and b['cur'] == b['prev']: b['note'] = 'no usage (empty unit)'
+    p = _last.get(b['unit'])
+    if p and b['billable'] and p['month'] != b['month'] and p['cur'] == b['cur'] and p['prev'] == b['prev'] and (b['kwh'] or 0) > 0:
+        b.update(billable=False, note='old reading carried over, waiting for the new one'); continue
+    if b['billable']: _last[b['unit']] = b
 
 # ---- old colour sheet (Building B) for reconciliation
 colour = []

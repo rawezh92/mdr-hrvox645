@@ -1235,7 +1235,7 @@ function build() {
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
     { const bb = u.bills.filter(b => b.billable); for (let i = 1; i < bb.length; i++) { const a = bb[i - 1], b = bb[i];   // readings that do not follow on (10 Dec 2026)
-      if (a.prev === b.prev && a.cur === b.cur && b.kwh) u.issues.push({kind:'Reading repeated', bad:true, text:t('{m2} has the same readings as {m1} ({p} → {c}, {k} kWh), so it may be billed twice ({x} IQD). Check the meter sheet.', {m1:mLabel(a.month), m2:mLabel(b.month), p:fmt1(b.prev), c:fmt1(b.cur), k:fmt1(b.kwh), x:fmt(b.bill)})});
+      if (a.prev === b.prev && a.cur === b.cur) continue;
       else if (b.prev != null && b.prev !== 0 && a.cur > 0 && Math.abs(a.cur - b.prev) > 0.5) u.issues.push({kind:'Readings do not follow on', bad:true, text:t('{m1} ends at {a} but {m2} starts at {b} ({d} kWh {w}). One of the readings is probably wrong.', {m1:mLabel(a.month), m2:mLabel(b.month), a:fmt1(a.cur), b:fmt1(b.prev), d:fmt1(Math.abs(a.cur - b.prev)), w:t(b.prev < a.cur ? 'counted twice' : 'never billed')})}); } }
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
     for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
@@ -1819,7 +1819,7 @@ function unitView(v, id) {
   // electricity
   if (u.bills.length) {
     v.append(h(`<div class="grid cols-2" style="margin-top:14px"><div class="card flush"><h2>Meter readings</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Previous</th><th class="n">Current</th><th class="n">kWh</th><th class="n">Bill</th><th>Note</th></tr></thead><tbody>
-      ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}${b.online ? ' <span title="' + esc(t('Read on the phone and approved')) + '">📱</span>' : ''}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}</td></tr>`).join('')}
+      ${u.bills.map(b => `<tr><td style="white-space:nowrap">${mLabel(b.month)}${b.online ? ' <span title="' + esc(t('Read on the phone and approved')) + '">📱</span>' : ''}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${b.flags ? `<span class="flag">${esc(b.flags)}</span>` : ''}${b.note ? `<span class="faint small">${esc(t(b.note))}</span>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div><div class="card"><h2>kWh per month</h2><div class="chart-box" style="height:220px"><canvas id="ck" role="img" aria-label="kWh per month"></canvas></div></div></div>`));
     const bb = u.bills.filter(b => b.billable);
     mkChart($('#ck', v), 'bar', {labels:bb.map(b => mShort(b.month)), datasets:[bar(t('kWh'), bb.map(b => b.kwh), css('--s1'))]}, {unit:'kWh'});
