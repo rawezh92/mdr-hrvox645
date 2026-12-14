@@ -5,7 +5,7 @@ cannot add reviewed meter readings or receipt numbers.
 Usage: python3 tools/restore.py BACKUP.json [--dry-run]"""
 import json, os, re, sys, getpass, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = re.search(r"url:\s*'([^']+)'", open(os.path.join(ROOT, 'docs', 'config.js')).read()).group(1).rstrip('/')
+URL = re.search(r"""url:\s*["']([^"']+)["']""", open(os.path.join(ROOT, 'docs', 'config.js')).read()).group(1).rstrip('/')
 snap = json.load(open(sys.argv[1])); dry = '--dry-run' in sys.argv
 assert snap.get('kind') == 'service-times-backup', 'not a Service Time backup file'
 key = None if dry else getpass.getpass('Supabase secret key (not saved): ').strip()

@@ -6,7 +6,8 @@ Usage: python3 tools/backup.py OUT_DIR   (reads the public URL and publishable k
 import json, os, re, sys, urllib.request, datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 cfg = open(os.path.join(ROOT, 'docs', 'config.js')).read()
-URL = re.search(r"url:\s*'([^']+)'", cfg).group(1).rstrip('/'); KEY = re.search(r"key:\s*'([^']+)'", cfg).group(1)
+# docs/config.js is minified (double quotes), so accept either kind of quote
+URL = re.search(r"""url:\s*["']([^"']+)["']""", cfg).group(1).rstrip('/'); KEY = re.search(r"""key:\s*["']([^"']+)["']""", cfg).group(1)
 H = {'apikey': KEY, 'Authorization': 'Bearer ' + KEY}
 TABLES = {'entries': 'created_at', 'meter_readings': 'created_at', 'shift_counts': 'created_at', 'shares': 'created_at', 'receipt_numbers': 'no'}
 
