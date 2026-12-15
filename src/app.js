@@ -1040,6 +1040,8 @@ function build() {
     return {...e, id:'N' + (i+1), local:true, inBook, month:e.date.slice(0,7),
       flags:[inBook || e.cat === 'Entrance smart card' ? '' : 'entered on the website, not yet in the cash book', w].filter(Boolean).join('; ') || null}; });
   const tx = D.transactions.filter(x => !(x.sheet === 'chat' && (MIGR.has(chatKey(x)) || DEC_TYPED.has(chatKey(x))))).concat(ents);
+  for (let i = 0; i < tx.length; i++) { const fx = (cfg.monthsFix || {})[`${tx[i].unit}:${tx[i].receipt}`];   // months the receipt covers, per the manager
+    if (fx && tx[i].cat === fx.cat) tx[i] = {...tx[i], months:fx.months, note:[tx[i].note, fx.why].filter(Boolean).join(' · ')}; }
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
   // a payment given in chat may also have been typed on the site: flag it, never drop either one (Rawezh, 5 Dec 2026)
@@ -1174,8 +1176,11 @@ function build() {
       if (extra > OVER_IGNORE) u.credits.push({amt:extra, date:z.date, r:z.receipt || z.id, what:t('Electricity') + ' ' + z.months.map(mShort).join('+')});
     }
     const xWhy = (cfg.elecExtraWhy || {})[u.id] || ''; const tr = t;
-    for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && !x.months.some(m => el[m])))
-      u.issues.push({kind:'Paid more than billed', text:t('Receipt {r} ({d}): {x} IQD electricity for {m}, but there is no meter bill on file for that.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:z.months.map(mLabel).join(', ')}) + (xWhy ? ' ' + xWhy : '')});
+    // paid months with no meter bill on file (estimates, no meter yet): shown as paid, never dropped (Rawezh, 15 Dec 2026)
+    for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && !x.months.some(m => el[m]))) {
+      for (const m of z.months) el[m] = {status:'paid', exp:Math.round(z.inc / z.months.length), kwh:null, by:[z.id], est:true, nobill:true};
+      u.issues.push({kind:'Paid without a meter bill', text:t('Receipt {r} ({d}): {x} IQD electricity for {m}, but there is no meter bill on file for that.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:z.months.map(mLabel).join(', ')}) + (xWhy ? ' ' + xWhy : '')});
+    }
     for (const t of etx) {
       if (t.months && t.months.length) continue;
       if (!(+t.inc > 0)) continue;
@@ -1658,6 +1663,8 @@ function dashboard(v) {
   const svcOwed = billable.reduce((a, u) => a + u.svcOwed, 0);
   const elecOwed = M.unitList.reduce((a, u) => a + Math.max(0, u.elecBal), 0);
   const elecOwers = M.unitList.filter(u => u.elecBal > 0).length;
+  const bizOwed = (D.biz || []).length ? bizModel().list.reduce((a, b) => a + (b.owed || 0), 0) : 0;
+  const elB = M.unitList.filter(u => u.building === 'B').reduce((a, u) => a + Math.max(0, u.elecBal), 0), elC = elecOwed - elB;
   const lived = M.unitList.filter(u => u.lived).length, sold = M.unitList.filter(u => u.sold === 'Yes' || /VIP/.test(u.sold || '')).length;
   const rate = dueMonths ? paidMonths / dueMonths : NaN;
 
@@ -1685,7 +1692,7 @@ function dashboard(v) {
     <div class="card kpi"><div class="label">Net</div><div class="value" style="color:${inc - exp < 0 ? 'var(--bad-text)' : 'var(--good-text)'}">${inc - exp < 0 ? '−' : '+'}${fmtK(Math.abs(inc - exp))}<small>IQD</small></div><div class="sub">${inc - exp < 0 ? 'Spent more than collected' : 'Collected more than spent'}</div></div>
     <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:paidMonths, b:dueMonths, m:mLabel(M.dueThrough)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
     <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}${(w => w.length ? '<br>' + t('Not included: {x} IQD not charged to {n} VIP apartments', {x:fmt(w.reduce((a, u) => a + u.svcWaived, 0)), n:w.length}) : '')(M.unitList.filter(u => u.svcWaived > 0))}</div></a>
-    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June', {n:elecOwers})} · ${t('Buildings B and C only; the business area is on its own page')}</div></a>
+    <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed + bizOwed)}<small>IQD</small></div><div class="sub">${t('Building B {b} · Building C {c} · Business area {z}', {b:fmtK(elB), c:fmtK(elC), z:fmtK(bizOwed)})}<br>${t('{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June', {n:elecOwers})}</div></a>
     <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}</div></div>
   </div>`));
 
@@ -1833,7 +1840,7 @@ function unitView(v, id) {
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' || x.status === 'forgiven' ? 'na' : 'paid';
-      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));

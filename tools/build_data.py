@@ -444,6 +444,8 @@ if os.path.exists(DISC):
         if x.get('discount'): t['discount'] = x['discount']
         if x.get('check'): t['flags'] = '; '.join(f for f in (t.get('flags'), x['check']) if f)
 config['decBook'] = DEC_BOOK
+# receipts whose months are written short (unit:receipt -> months), on Rawezh's word
+config['monthsFix'] = {'B303:276': dict(cat='Electricity', months=['2026-10', '2026-11'], why='October (estimate) + November (Rawezh, 15 Dec 2026)')}
 # the manager's word on which electricity months are paid, over the old colour sheet
 config['elecOverride'] = {
     'B1502': dict(paid=['2026-06'], notPaid=['2026-07', '2026-10'], why='Rawezh, 10 Dec 2026: only June electricity is paid; July and October were green in the old colour sheet by mistake.'),
