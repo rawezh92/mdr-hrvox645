@@ -265,7 +265,7 @@ MANUAL = [
     dict(unit='B506', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک هۆگر', by='Rawezh', desc='2 entrance smart cards (کاک هۆگر)'),
     dict(unit='B2005', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک لزان', by='Rawezh', desc='2 entrance smart cards (کاک لزان)'),
 ]
-# ---- December 2026 cash sheet (the new Cash In / Out file), sent by Rawezh on 8 Dec 2026. Read from the file so names stay out of the code.
+# ---- December 2026 cash sheet (the new Cash In / Out file), sent by Rawezh on 8 Dec 2026; merged file (two copies of the sheet, to 15 Dec) on 15 Dec 2026. Read from the file so names stay out of the code.
 # Each row becomes an entry like one typed on the site: the paper receipt number and the name in "Recorded by" are kept.
 DEC = os.environ.get('ST_DEC', '/mnt/project-files/master/December 2026 - Cash In Out.xlsx')
 # rows already on the site (typed there, or given in chat on 5 Dec): sheet -> receipt numbers
@@ -273,13 +273,22 @@ DEC_BOOK = []   # 'unit:receipt' of site entries that the December cash sheet al
 DEC_SKIP = {'Services': {268, 283}, 'Electricity': {268, 273, 278, 281, 285, 254}}
 # notes for rows whose amount differs from the price list or the bills (flagged to Rawezh, 8 Dec 2026; amounts kept as written)
 DEC_NOTE = {
-    ('Services', 2005): 'Changing the door lock (filed under service fees in the sheet).',
-    ('Services', 207): 'Worker for cleaning the apartment (filed under service fees in the sheet). B207 is a VIP guest room.',
-    ('Services', 1905): 'Only 2 weeks of service: one week in November and one in December; the apartment is empty now (Rawezh, 8 Dec 2026).',
-    ('Electricity', 1107): 'C1107: the 1 Dec meter reading (192.7) is the same as the 1 Nov one, so the November bill is 0. Needs a new reading.',
-    ('Electricity', 303): 'No meter readings on file for B303. Rawezh, 8 Dec 2026: may be an estimate for months without a meter.',
-    ('Electricity', 1102): 'Bills on file since the receive date add up to 88,844. Rawezh, 8 Dec 2026: may cover 2 months without a meter.',
+    ('Services', 'B2005'): 'Changing the door lock (filed under service fees in the sheet).',
+    ('Services', 'B207'): 'Worker for cleaning the apartment (filed under service fees in the sheet). B207 is a VIP guest room.',
+    ('Services', 'B1905'): 'Only 2 weeks of service: one week in November and one in December; the apartment is empty now (Rawezh, 8 Dec 2026).',
+    ('Electricity', 'C1107'): 'C1107: the 1 Dec meter reading (192.7) is the same as the 1 Nov one, so the November bill is 0. Needs a new reading.',
+    ('Electricity', 'B303'): 'No meter readings on file for B303. Rawezh, 8 Dec 2026: may be an estimate for months without a meter.',
+    ('Electricity', 'B1102'): 'Bills on file since the receive date add up to 88,844. Rawezh, 8 Dec 2026: may cover 2 months without a meter.',
+    # merged sheet of 15 Dec 2026: (sheet, apartment, receipt) -> note; amounts kept as written and asked about
+    ('LPG', 'C903', 280): 'Written as 102 IQD for 17 m³ in the cash sheet (Zenner shows the 17 m³ on 7 Dec). 17 m³ is 119,000 at 7,000 (102,000 at the old 6,000). Receipt 280 is also B1303 on 5 Dec. To check.',
+    ('LPG', 'C1307', 384): 'Also written as C307 with the same receipt, name and amount; kept as C1307. To check on the paper receipt.',
+    ('LPG', 'B2203', 412): 'Inzar is the name on C2203 (gas card and car sticker); this may be C2203. To check.',
+    ('LPG', 'B1706', 265): '3 m³ for 18,000 (6,000 per m³); the price from 29 Nov 2026 is 7,000.',
+    ('Services', 'B205', 297): 'The name is Sarwar, who buys gas for B705 (receipt 298, same day); B205 paid November again on 10 Dec (Iman, receipt 396). May be B705. To check.',
+    ('Others', 'B1203', 414): '2 car stickers and 4 entrance cards for 49,000; the price list gives 52,000 (40,000 + 12,000).',
+    ('Electricity', 'B305', 387): 'The same payment was also written with receipt 378 (377 is the service fee, so 378 is probably the real number; 387 is also B2108 on 9 Dec).',
 }
+DEC_CHARGES = []   # lines marked "not paid" in the cash sheet: owed, not cash in
 CAT_OUT = {'Maintenance': 'Office, equipment & supplies', 'Gas': 'LPG gas & gas card'}
 def dec_rows():
     if not os.path.exists(DEC): return []
@@ -295,19 +304,30 @@ def dec_rows():
             if sheet == 'Cash out':
                 what, to, cat, amt, rec, by, note = r[2], r[3], r[4], r[5], r[6], r[7], r[8]
                 if not amt: continue
-                c = CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') or 'dinner' in str(what or '').lower() or 'خواردن' in str(what or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
+                c = 'Office, equipment & supplies' if 'سپلیت' in str(what or '') else CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') or 'dinner' in str(what or '').lower() or 'خواردن' in str(what or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
+                if c == 'Other (check)':   # categories first seen in the merged sheet of 15 Dec 2026
+                    w_ = f'{what or ""} {to or ""} {cat or ""} {note or ""}'
+                    c = ('Garden & landscaping' if re.search(r'باخچە|jcb|دار', w_, re.I) else 'Cleaning & laundry' if 'سەرچەف' in w_
+                         else 'LPG gas & gas card' if 'unigas' in w_.lower() else 'Wages & staff' if re.search(r'workers|krekar|reward', w_, re.I)
+                         else 'Office, equipment & supplies' if re.search(r'supplies|buy', w_, re.I) else 'Other (check)')
                 out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
                     desc=' · '.join(str(x).strip() for x in (what, note) if x) or c, sheetName=sheet)); continue
             b, u, name = str(r[2] or '').strip(), r[3], r[4]
             if sheet in ('LPG', 'Others'): item, qty, amt, rec, by, note = r[5], r[6], r[7], r[8], r[9], r[10]
             else: item, qty, (mo, amt, rec, by, note) = None, None, r[5:10]
+            m0 = re.search(r'not paid\W*([\d,]+)', str(note or ''), re.I)
+            if m0 and sheet == 'LPG' and b and isinstance(u, int):   # taken, not paid: owed on the apartment page (Rawezh's rule of 5 Dec 2026)
+                q = float(re.sub(r'[^\d.]', '', str(qty))) if qty else 1
+                DEC_CHARGES.append(dict(unit=f'{b}{u}', date=date, at=date, cat='LPG gas & gas card', item='lpg', qty=q, amount=int(m0.group(1).replace(',', '')), who=name, by=by or 'Rawezh',
+                    note=f'Receipt {rec}, December cash sheet: not paid'))
+                continue
             if not amt or (rec is None and not by): continue   # e.g. a stray 222 in Services with no unit, receipt or name
             unit = f'{b}{u}' if b and isinstance(u, int) else None
             if rec in DEC_SKIP.get(sheet, ()):   # typed on the site already: that entry is in the cash book (Rawezh, 9 Dec 2026)
                 if unit: DEC_BOOK.append(f'{unit}:{rec}')
                 continue
             e = dict(unit=unit, date=date, dir='In', inc=amt, exp=0, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=name, sheetName=sheet)
-            n = DEC_NOTE.get((sheet, u)); n0 = str(note or '').strip()
+            n = DEC_NOTE.get((sheet, unit, rec)) or DEC_NOTE.get((sheet, unit)); n0 = str(note or '').strip()
             if sheet == 'Services':
                 if 'kelon' in n0: e.update(cat='Installation & small jobs', desc='گۆڕینی کیلۆنی دەرگا')
                 elif 'xawen' in n0: e.update(cat='Cleaning & laundry', desc='کرێکار بۆ خاوێنکردنەوەی شوقە')
@@ -321,8 +341,11 @@ def dec_rows():
                 k = {'LPG refill': 'lpg', 'New gas card': 'gasCard', 'Lost gas card': 'gasCardLost'}.get(item)
                 e.update(cat='LPG gas & gas card', item=k, qty=q if k == 'lpg' else 1, desc=f'LPG {q:g} m³' if k == 'lpg' else str(item))
             else:
-                k = {'EV card small swap': 'evSmall', 'HD Box installed': 'hdInstall'}.get(item)
-                if k: e.update(cat='EV charging card' if k == 'evSmall' else 'HD Box', item=k, qty=1, desc=str(item))
+                k = {'EV card small swap': 'evSmall', 'EV card small new': 'evNew', 'EV card big new': 'evBigNew', 'EV card big swap': 'evBig', 'HD Box installed': 'hdInstall',
+                     'HD Box no install': 'hdOnly', 'Car sticker': 'sticker', 'Entrance card': 'entryCard'}.get(item)
+                q = int(qty) if isinstance(qty, (int, float)) and qty else 1
+                if k: e.update(cat='EV charging card' if k.startswith('ev') else 'HD Box' if k.startswith('hd') else 'Car sticker' if k == 'sticker' else 'Entrance smart card',
+                               item=k, qty=1 if k in ('evSmall', 'hdInstall') else q, desc=str(item) + (f' × {q}' if q > 1 else ''))
                 elif 'Dinner' in n0: e.update(cat='Other (check)', desc='Staff dinner (in the income sheet)')
                 else: e.update(cat='Installation & small jobs', desc=n0 or 'Other')
             if n0 and n0 not in e['desc']: e['desc'] += ' · ' + n0
@@ -331,7 +354,7 @@ def dec_rows():
     return out
 for m in dec_rows():
     m.setdefault('note', None)
-    m['note'] = ' '.join(x for x in [m['note'], f'From the December cash sheet ({m.pop("sheetName")} sheet) sent by Rawezh on 8 Dec 2026.'] if x)
+    m['note'] = ' '.join(x for x in [m['note'], f'From the December cash sheet ({m.pop("sheetName")} sheet).'] if x)
     m['flags'] = 'from the December cash sheet'
     MANUAL.append(m)
 for i, m in enumerate(MANUAL):
@@ -352,6 +375,7 @@ config['charges'] = [
     dict(unit='B1304', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='کاک هۆگر', by='Rawezh'),
     dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماریا', by='Rawezh'),
 ]
+config['charges'] += DEC_CHARGES
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []

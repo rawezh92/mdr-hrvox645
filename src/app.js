@@ -275,10 +275,24 @@ async function doSync() {
    his name and the real time he sent them. Done once, by the first admin who opens the site; each carries src so it is never added twice. */
 const MIGR = new Set(store.get('st_migr', []));
 const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}` + (x.receipt ? `:${x.receipt}:${x.exp || 0}` : '');
-const chatTx = () => (D ? D.transactions : []).filter(x => x.sheet === 'chat' && !MIGR.has(chatKey(x)));
+const chatTx = () => (D ? D.transactions : []).filter(x => x.sheet === 'chat' && !MIGR.has(chatKey(x)) && !DEC_TYPED.has(chatKey(x)));
+/* A December cash-sheet line that staff already typed on the website (same apartment, receipt no., category, amount within 1,000)
+   is the same payment: it is counted once, as the website entry, and is never copied in again (Rawezh, 15 Dec 2026). */
+let DEC_TYPED = new Set();
+function decTyped(ents) {
+  const out = new Set(), used = new Set(), hit = new Set();
+  for (const x of (D ? D.transactions : [])) {
+    if (x.sheet !== 'chat' || x.flags !== 'from the December cash sheet' || !x.receipt || MIGR.has(chatKey(x))) continue;
+    const i = ents.findIndex((e, j) => !used.has(j) && e.unit === x.unit && String(e.receipt || '') === String(x.receipt) && e.cat === x.cat
+      && Math.abs((+e.inc || 0) - (+x.inc || 0)) <= 1000 && Math.abs((+e.exp || 0) - (+x.exp || 0)) <= 1000);
+    if (i >= 0) { used.add(i); hit.add(i); out.add(chatKey(x)); }
+  }
+  return {keys:out, hit};
+}
 let migrating = false;
 async function migrateChat() {
   if (migrating || !D || !ME || ME.role !== 'admin' || !EKEY) return;
+  DEC_TYPED = decTyped(entries().map(splitCat)).keys;
   const todo = chatTx(); if (!todo.length) return;
   migrating = true;
   try {
@@ -1017,10 +1031,11 @@ function feeFor(u) {
 function build() {
   const cfg = D.config;
   // the December cash sheet is a cash book; entrance smart cards never get a paper receipt (Rawezh, 9 Dec 2026)
-  const ents = entries().map(splitCat).map((e, i) => { if (/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/.test(e.note || '')) e = {...e, note:t('Recorded by the manager')}; const inBook = /From the December cash sheet/.test(e.note || '') || (cfg.decBook || []).includes(`${e.unit}:${e.receipt}`), w = cleanWarn(e.warn);
+  const raw = entries().map(splitCat), dt = decTyped(raw); DEC_TYPED = dt.keys;
+  const ents = raw.map((e, i) => { if (/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/.test(e.note || '')) e = {...e, note:t('Recorded by the manager')}; const inBook = /From the December cash sheet/.test(e.note || '') || dt.hit.has(i) || (cfg.decBook || []).includes(`${e.unit}:${e.receipt}`), w = cleanWarn(e.warn);
     return {...e, id:'N' + (i+1), local:true, inBook, month:e.date.slice(0,7),
       flags:[inBook || e.cat === 'Entrance smart card' ? '' : 'entered on the website, not yet in the cash book', w].filter(Boolean).join('; ') || null}; });
-  const tx = D.transactions.filter(x => !(x.sheet === 'chat' && MIGR.has(chatKey(x)))).concat(ents);
+  const tx = D.transactions.filter(x => !(x.sheet === 'chat' && (MIGR.has(chatKey(x)) || DEC_TYPED.has(chatKey(x))))).concat(ents);
   const units = new Map(D.units.map(u => [u.id, {...u, tx:[], bills:[], issues:[], stickers:[]}]));
   for (const t of tx) if (t.unit && units.has(t.unit)) units.get(t.unit).tx.push(t);
   // a payment given in chat may also have been typed on the site: flag it, never drop either one (Rawezh, 5 Dec 2026)
