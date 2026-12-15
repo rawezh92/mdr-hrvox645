@@ -368,6 +368,8 @@ config['oldDebtDiscount'] = ['B1502']   # team decisions; B1804 cut from 150,000
 for t in tx:
     if t['id'] == 760 and t.get('unit') == 'B1502':   # "[143.2KW]" is C1502's October bill (143.2 kWh); moved on Rawezh's word, 10 Dec 2026
         t.update(unit='C1502', note=((t.get('note') or '') + ' Written as B1502 in the cash book; the 143.2 kWh is C1502\'s October bill. Corrected by Rawezh, 10 Dec 2026.').strip())
+    if t['id'] == 456 and t.get('unit') == 'B2102':   # flagged on Rawezh's request, 15 Dec 2026
+        t['flags'] = '; '.join(f for f in (t.get('flags'), 'To check: paid 81,000 for September, but the fee table says 40,800 (40,200 more)') if f)
     if t['id'] == 222 and t.get('unit') == 'B1804' and not t['inc']:
         t.update(inc=150000, months=['old', '2026-06'], note=((t.get('note') or '') + ' Amount 150,000 added by Rawezh, 5 Dec 2026: old debt (cut to 50,000) + June 98,058, rounded up.').strip(),
                  flags='amount added by the manager; the cash book line has no amount')
