@@ -284,7 +284,8 @@ DEC_NOTE = {
     ('LPG', 'C1307', 384): 'Also written as C307 with the same receipt, name and amount; kept as C1307. To check on the paper receipt.',
     ('LPG', 'C2203', 412): 'Written as B2203 in the cash sheet; Inzar lives in C2203 (Rawezh, 15 Dec 2026).',
     ('LPG', 'B1706', 265): '3 m³ for 18,000 (6,000 per m³); the price from 29 Nov 2026 is 7,000.',
-    ('Services', 'B205', 297): 'The name is Sarwar, who buys gas for B705 (receipt 298, same day); B205 paid November again on 10 Dec (Iman, receipt 396). May be B705. To check.',
+    ('Services', 'B705', 297): 'Written as B205 in the cash sheet; Sarwar is B705 (Rawezh, 15 Dec 2026).',
+    ('LPG', 'C408', 401): 'Written as 4 m³; 25,000 is 5 m³ at 5,000 (Rawezh, 15 Dec 2026).',
     ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
     ('Electricity', 'B305', 387): 'The same payment was also written with receipt 378 (377 is the service fee, so 378 is probably the real number; 387 is also B2108 on 9 Dec).',
 }
@@ -378,7 +379,7 @@ config['charges'] = [
 config['charges'] += DEC_CHARGES
 # cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
 config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
-    'chat:B1203:Car sticker:49000:2026-12-15:414:0']
+    'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0']
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
