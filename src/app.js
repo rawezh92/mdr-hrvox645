@@ -54,7 +54,7 @@ const store = {
    Dates marked "?" are not confirmed yet. */
 const PRICES = {
   sticker:   {ku:q => `${kd(q)} ستیکەری ئۆتۆمبێل`, cat:'Car sticker', label:'Car sticker', unit:'stickers', short:'sticker', hist:[['2000-01-01', 5000], ['2026-10-01', 20000]]},   // 5,000 to end Sep, 20,000 from Oct (cash book)
-  lpg:       {ku:q => `${kd(q)} مەتر LPG`, cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000]]},  // 6,000 in every cash book line from July; 7,000 first seen 29 Nov 2026 ([4M] 28,000, [5M] 35,000)
+  lpg:       {ku:q => `${kd(q)} مەتر LPG`, cat:'LPG gas & gas card', label:'LPG gas', unit:'m³', short:'LPG', dec:true, hist:[['2000-01-01', 4000], ['2026-07-01', 6000], ['2026-11-29', 7000], ['2026-12-12', 5000]]},  // 6,000 from July; 7,000 from 29 Nov 2026; 5,000 (market price) from 12 Dec 2026 (Rawezh, 15 Dec 2026)
   cardLpg:   {cat:'LPG gas & gas card', label:'Gas card + LPG (new resident)', unit:'m³', dec:true, base:'gasCard', per:'lpg', ku:q => `کارتی غاز + ${kd(q)} مەتر LPG`},
   evNew:     {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (نوێ)` : 'کارتی شەحنی ئۆتۆمبێل (نوێ)', cat:'EV charging card', label:'Charging card, new (first time)', unit:'cards', hist:[['2000-01-01', 40000]]},
   evSmall:   {ku:q => q > 1 ? `${kd(q)} کارتی شەحنی ئۆتۆمبێل (گۆڕینەوەی کارتی بەتاڵ)` : 'کارتی شەحنی ئۆتۆمبێل (گۆڕینەوەی کارتی بەتاڵ)', cat:'EV charging card', label:'Charging card, refill (empty card returned)', unit:'cards', hist:[['2000-01-01', 25000]]},
@@ -1031,7 +1031,8 @@ function feeFor(u) {
 function build() {
   const cfg = D.config;
   // the December cash sheet is a cash book; entrance smart cards never get a paper receipt (Rawezh, 9 Dec 2026)
-  const raw = entries().map(splitCat), dt = decTyped(raw); DEC_TYPED = dt.keys;
+  const gone = new Set(cfg.decReplaced || []);   // website copies of cash-sheet lines that were corrected later
+  const raw = entries().filter(e => !gone.has(e.src)).map(splitCat), dt = decTyped(raw); DEC_TYPED = dt.keys;
   const ents = raw.map((e, i) => { if (/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/.test(e.note || '')) e = {...e, note:t('Recorded by the manager')}; const inBook = /From the December cash sheet/.test(e.note || '') || dt.hit.has(i) || (cfg.decBook || []).includes(`${e.unit}:${e.receipt}`), w = cleanWarn(e.warn);
     return {...e, id:'N' + (i+1), local:true, inBook, month:e.date.slice(0,7),
       flags:[inBook || e.cat === 'Entrance smart card' ? '' : 'entered on the website, not yet in the cash book', w].filter(Boolean).join('; ') || null}; });

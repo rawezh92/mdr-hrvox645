@@ -280,12 +280,12 @@ DEC_NOTE = {
     ('Electricity', 'B303'): 'No meter readings on file for B303. Rawezh, 8 Dec 2026: may be an estimate for months without a meter.',
     ('Electricity', 'B1102'): 'Bills on file since the receive date add up to 88,844. Rawezh, 8 Dec 2026: may cover 2 months without a meter.',
     # merged sheet of 15 Dec 2026: (sheet, apartment, receipt) -> note; amounts kept as written and asked about
-    ('LPG', 'C903', 280): 'Written as 102 IQD for 17 m³ in the cash sheet (Zenner shows the 17 m³ on 7 Dec). 17 m³ is 119,000 at 7,000 (102,000 at the old 6,000). Receipt 280 is also B1303 on 5 Dec. To check.',
+    ('LPG', 'C903', 280): 'Written as 102 IQD in the cash sheet; corrected to 17 m³ × 7,000 = 119,000 (Rawezh, 15 Dec 2026). Receipt 280 is also B1303 on 5 Dec.',
     ('LPG', 'C1307', 384): 'Also written as C307 with the same receipt, name and amount; kept as C1307. To check on the paper receipt.',
-    ('LPG', 'B2203', 412): 'Inzar is the name on C2203 (gas card and car sticker); this may be C2203. To check.',
+    ('LPG', 'C2203', 412): 'Written as B2203 in the cash sheet; Inzar lives in C2203 (Rawezh, 15 Dec 2026).',
     ('LPG', 'B1706', 265): '3 m³ for 18,000 (6,000 per m³); the price from 29 Nov 2026 is 7,000.',
     ('Services', 'B205', 297): 'The name is Sarwar, who buys gas for B705 (receipt 298, same day); B205 paid November again on 10 Dec (Iman, receipt 396). May be B705. To check.',
-    ('Others', 'B1203', 414): '2 car stickers and 4 entrance cards for 49,000; the price list gives 52,000 (40,000 + 12,000).',
+    ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
     ('Electricity', 'B305', 387): 'The same payment was also written with receipt 378 (377 is the service fee, so 378 is probably the real number; 387 is also B2108 on 9 Dec).',
 }
 DEC_CHARGES = []   # lines marked "not paid" in the cash sheet: owed, not cash in
@@ -376,6 +376,9 @@ config['charges'] = [
     dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماریا', by='Rawezh'),
 ]
 config['charges'] += DEC_CHARGES
+# cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
+config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
+    'chat:B1203:Car sticker:49000:2026-12-15:414:0']
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
