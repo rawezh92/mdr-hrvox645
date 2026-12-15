@@ -444,6 +444,7 @@ function readingsView(v) {
    and can't be changed or deleted afterwards. */
 let COUNTS = [], COUNT_STATE = 'off';
 const NOTES = [50000, 25000, 10000, 5000, 1000, 500, 250];
+const USD_NOTES = [100, 50, 20, 10, 5, 1];
 async function loadCounts() {
   if (!SYNC || !EKEY) return;
   try {
@@ -483,16 +484,24 @@ function countView(v) {
         <label><span>${t('Other')}</span><input type="number" min="0" step="250" inputmode="numeric" id="ccOther" placeholder="0"><em></em></label></div>
       <div class="cc-total"><span>${t('Counted')}</span><b id="ccTot">0</b></div>
       <div id="ccDiff"></div>
-      <label class="small">${t('Taken out of the drawer now (handed to HQ, bank)')}<input type="number" min="0" step="250" id="ccOut" placeholder="0"></label>
+      <h3 style="margin:14px 0 6px">${t('US dollars')} ($)</h3>
+      <div class="cc-notes" dir="ltr">${USD_NOTES.map(n => `<label><span>$${n}</span><input type="number" min="0" step="1" inputmode="numeric" data-u="${n}" placeholder="0"><em data-ux="${n}">$0</em></label>`).join('')}</div>
+      <div class="cc-total"><span>${t('Dollars counted')}</span><b id="ccUsd">$0</b></div>
+      <div id="ccUsdDiff"></div>
+      <label class="small">${t('Dollars taken out now (handed to HQ, bank)')}<input type="number" min="0" step="1" id="ccUsdOut" placeholder="0"></label>
+      <label class="small">${t('Dinars taken out now (handed to HQ, bank)')}<input type="number" min="0" step="250" id="ccOut" placeholder="0"></label>
       <label class="small">${t('Note')} <span class="faint" id="ccNoteReq"></span><input id="ccNote" autocomplete="off"></label>
       <button class="btn primary" type="submit" id="ccSave">${t('Save the count')}</button>
     </form>` : ''}
   </div>`));
-  if (COUNTS.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Earlier counts')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('When')}</th><th>${t('By')}</th><th class="n">${t('Expected')}</th><th class="n">${t('Counted')}</th><th class="n">${t('Difference')}</th><th class="n">${t('Taken out')}</th><th>${t('Note')}</th></tr></thead><tbody>
+  if (COUNTS.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Earlier counts')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('When')}</th><th>${t('By')}</th><th class="n">${t('Expected')}</th><th class="n">${t('Counted')}</th><th class="n">${t('Difference')}</th><th class="n">${t('Taken out')}</th><th class="n">${t('Dollars')}</th><th>${t('Note')}</th></tr></thead><tbody>
     ${COUNTS.slice().reverse().slice(0, 40).map(c => `<tr><td style="white-space:nowrap">${tm(c.at)}</td><td>${esc(c.by || '')}</td><td class="n">${c.expected == null ? '—' : fmt(c.expected)}</td><td class="n">${fmt(c.counted)}</td>
       <td class="n">${c.diff == null ? '<span class="faint">' + t('first count') + '</span>' : c.diff === 0 ? '<span class="pill good">0</span>' : `<span class="pill ${Math.abs(c.diff) <= WRITE_OFF_MAX ? 'warn' : 'bad'}">${c.diff > 0 ? '+' : '−'}${fmt(Math.abs(c.diff))}</span>`}</td>
-      <td class="n">${c.out ? fmt(c.out) : ''}</td><td>${esc(c.note || '')}</td></tr>`).join('')}</tbody></table></div></div>`));
+      <td class="n">${c.out ? fmt(c.out) : ''}</td><td class="n">${c.usd != null ? '$' + fmt(c.usd) + (c.usdDiff ? ` <span class="pill bad">${c.usdDiff > 0 ? '+' : '−'}$${fmt(Math.abs(c.usdDiff))}</span>` : '') + (c.usdOut ? ` <span class="faint small">${t('out')} $${fmt(c.usdOut)}</span>` : '') : ''}</td><td>${esc(c.note || '')}</td></tr>`).join('')}</tbody></table></div></div>`));
   const f = $('#ccf', v); if (!f) return;
+  const usdTotal = () => USD_NOTES.reduce((a, n) => a + n * (+$(`[data-u="${n}"]`, f).value || 0), 0);
+  const usdLast = last && last.usdKeep != null ? last.usdKeep : null;   // dollars are counted on their own, never converted (Rawezh, 15 Dec 2026)
+  const uTyped = () => [...f.querySelectorAll('[data-u]')].some(i => i.value !== '');
   const total = () => NOTES.reduce((a, n) => a + n * (+$(`[data-n="${n}"]`, f).value || 0), 0) + (+$('#ccOther', f).value || 0);
   const draw = () => {
     for (const n of NOTES) $(`[data-x="${n}"]`, f).textContent = fmt(n * (+$(`[data-n="${n}"]`, f).value || 0));
@@ -500,16 +509,24 @@ function countView(v) {
     const typed = [...f.querySelectorAll('.cc-notes input')].some(i => i.value !== ''), d = expected == null || !typed ? null : c - expected, box = $('#ccDiff', f);
     box.className = 'cc-diff ' + (d == null ? '' : d === 0 ? 'good' : Math.abs(d) <= WRITE_OFF_MAX ? 'warn' : 'bad');
     box.innerHTML = d == null ? '' : d === 0 ? `✓ ${t('Matches')}` : `${d > 0 ? t('Over by {x} IQD', {x:fmt(d)}) : t('Short by {x} IQD', {x:fmt(-d)})}`;
-    $('#ccNoteReq', f).textContent = d ? t('(required: explain the difference)') : '';
+    for (const n of USD_NOTES) $(`[data-ux="${n}"]`, f).textContent = '$' + fmt(n * (+$(`[data-u="${n}"]`, f).value || 0));
+    const u = usdTotal(); $('#ccUsd', f).textContent = '$' + fmt(u);
+    const ud = usdLast == null || !uTyped() ? null : u - usdLast, ub = $('#ccUsdDiff', f);
+    ub.className = 'cc-diff ' + (ud == null ? '' : ud === 0 ? 'good' : 'bad');
+    ub.innerHTML = ud == null ? (usdLast == null ? `<span class="small faint">${t('First dollar count: it sets the starting amount.')}</span>` : '') : ud === 0 ? `✓ ${t('Matches')} ($${fmt(usdLast)})` : (ud > 0 ? t('Over by ${x}', {x:fmt(ud)}) : t('Short by ${x}', {x:fmt(-ud)})) + ` <span class="small">(${t('expected')} $${fmt(usdLast)})</span>`;
+    $('#ccNoteReq', f).textContent = d || ud ? t('(required: explain the difference)') : '';
   };
   f.addEventListener('input', draw); draw();
   f.onsubmit = async e => {
     e.preventDefault();
     const counted = total(), d = expected == null ? null : counted - expected, note = $('#ccNote', f).value.trim(), out = +$('#ccOut', f).value || 0;
-    if (d && !note) { toast(t('Write a note explaining the difference, then save.')); $('#ccNote', f).focus(); return; }
+    const usd = usdTotal(), usdOut = +$('#ccUsdOut', f).value || 0, ut = uTyped(), ud = usdLast == null || !ut ? null : usd - usdLast;
+    if (usdOut > usd) { toast(t('You cannot take out more than was counted.')); return; }
+    const usdNotes = {}; for (const n of USD_NOTES) { const q = +$(`[data-u="${n}"]`, f).value || 0; if (q) usdNotes[n] = q; }
+    if ((d || ud) && !note) { toast(t('Write a note explaining the difference, then save.')); $('#ccNote', f).focus(); return; }
     if (out > counted) { toast(t('You cannot take out more than was counted.')); return; }
     const notes = {}; for (const n of NOTES) { const q = +$(`[data-n="${n}"]`, f).value || 0; if (q) notes[n] = q; }
-    const rec = {at:new Date().toISOString(), by:ME.name, counted, notes, other:+$('#ccOther', f).value || 0, expected, diff:d, start, cashIn:sh.cin, cashOut:sh.cout, entries:sh.es.length, out, keep:counted - out, note:note || null};
+    const rec = {at:new Date().toISOString(), by:ME.name, counted, notes, other:+$('#ccOther', f).value || 0, expected, diff:d, start, cashIn:sh.cin, cashOut:sh.cout, entries:sh.es.length, out, keep:counted - out, note:note || null, usd:ut ? usd : null, usdNotes, usdExpected:usdLast, usdDiff:ud, usdOut, usdKeep:ut ? usd - usdOut : usdLast};
     const btn = $('#ccSave', f); btn.disabled = true;
     try { await api('POST', 'shift_counts', await encEntry(rec)); await loadCounts(); render(); toast(t('Count saved')); }
     catch (err) { console.error(err); btn.disabled = false; toast(t('Could not save. Check the connection and try again.')); }
