@@ -1162,8 +1162,9 @@ function build() {
     for (const a of ADJ.filter(a => a.unit === u.id && a.what === 'svc')) {   // saved with who and when (Rawezh, 16 Dec 2026)
       const x = st[a.month]; if (!x || x.status !== 'due') continue;
       const who = ' (' + a.why + ' · ' + a.by + ', ' + atTxt(a.at) + ')';
-      if (a.charge > 0 && a.charge < x.exp) { x.was = x.exp; x.exp = a.charge; x.days = a.days;
-        u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee: only {n} days charged ({x} IQD instead of {y}).', {m:mLabel(a.month), n:a.days, x:fmt(a.charge), y:fmt(x.was)}) + who}); }
+      const base = x.first ? x.was : x.exp;
+      if (a.charge > 0 && a.charge < base) { const before = x.exp; if (!x.first) x.was = x.exp; x.exp = a.charge; x.days = a.days;
+        u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee: only {n} days charged ({x} IQD instead of {y}).', {m:mLabel(a.month), n:a.days, x:fmt(a.charge), y:fmt(before)}) + who}); }
       else { u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee ({x} IQD) forgiven.', {m:mLabel(a.month), x:fmt(x.exp)}) + who}); x.status = 'forgiven'; }
     }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
@@ -1181,8 +1182,8 @@ function build() {
     if (u.building === 'C' && u.handover && (el['2026-10'] || el['2026-11'])) {
       const ref = ['2026-10', '2026-11'].filter(m => el[m]).map(m => el[m].exp);
       const avg = Math.round(ref.reduce((a, b) => a + b, 0) / ref.length);
-      // first month by receive day: day 1-12 full month, 13-24 half, 25+ not charged (Rawezh, 4 Dec 2026)
-      const day = +u.handover.slice(8, 10), first = day >= 25 ? 0 : day >= 13 ? 0.5 : 1;
+      // first month: about a week to move in after the clearance, then the days left (Rawezh, 16 Dec 2026; was 1-12 full, 13-24 half, 25+ none)
+      const day = +u.handover.slice(8, 10), hm = u.handover.slice(0, 7), hdim = new Date(+hm.slice(0, 4), +hm.slice(5, 7), 0).getDate(), first = Math.max(0, hdim - day - 6) / hdim;
       for (const m of mRange(u.handover.slice(0, 7), '2026-09')) {
         const f = m === u.handover.slice(0, 7) ? first : 1;
         if (f && !el[m]) el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
@@ -1256,6 +1257,13 @@ function build() {
     if (ec && ec.agreed && ec.target != null) {   // agreed balance: charge the gap as one adjustment line (Rawezh, 5 Dec 2026)
       const cur = u.svcOwed + Object.values(el).filter(x => x.status === 'due').reduce((a, x) => a + x.exp, 0);
       if (ec.target > cur) el.adj = {status:'due', exp:ec.target - cur, kwh:null, by:[], adj:true};
+    }
+    for (const a of ADJ.filter(a => a.unit === u.id && a.what === 'el')) {   // estimated months the manager forgave or cut (Rawezh, 16 Dec 2026)
+      const x = el[a.month]; if (!x || x.status !== 'due') continue;
+      const who = ' (' + a.why + ' · ' + a.by + ', ' + atTxt(a.at) + ')';
+      if (a.charge > 0 && a.charge < x.exp) { x.was = x.exp; x.exp = a.charge; x.days = a.days;
+        u.issues.push({kind:'Forgiven by the team', text:t('{m} electricity: only {n} days charged ({x} IQD instead of {y}).', {m:mLabel(a.month), n:a.days, x:fmt(a.charge), y:fmt(x.was)}) + who}); }
+      else { u.issues.push({kind:'Forgiven by the team', text:t('{m} electricity ({x} IQD) forgiven.', {m:mLabel(a.month), x:fmt(x.exp)}) + who}); x.status = 'forgiven'; }
     }
     u.el = el;
     // lived-in months with no meter reading on file: maybe no meter yet (Rawezh, 16 Dec 2026)
@@ -1901,24 +1909,38 @@ function unitView(v, id) {
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
-    const dueM = sm.filter(m => u.svc[m] && u.svc[m].status === 'due'), mine = ADJ.filter(a => a.unit === u.id);
-    if (dueM.length || mine.length) {
-      v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Forgive a service month')}</h2>
-        ${mine.map((a, i) => `<div class="issue"><b>${mLabel(a.month)}</b>: ${a.charge ? t('{n} days charged ({x} IQD)', {n:a.days, x:fmt(a.charge)}) : t('forgiven')} · ${esc(a.why)} · <span class="faint small">${esc(a.by)}, ${esc(atTxt(a.at))}</span> <button class="btn ghost sm" data-undo="${i}" type="button">${t('Undo')}</button></div>`).join('')}
-        ${dueM.length ? `<form id="fgf" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
-          <label class="small">${t('Month')}<select id="fgM">${dueM.map(m => `<option value="${m}">${mLabel(m)} · ${fmt(u.svc[m].exp)}</option>`).join('')}</select></label>
+    const opts = sm.filter(m => u.svc[m] && u.svc[m].status === 'due').map(m => ({k:'svc:' + m, what:'svc', m, x:u.svc[m]}))
+      .concat(em.filter(m => u.el[m] && u.el[m].status === 'due' && u.el[m].est).map(m => ({k:'el:' + m, what:'el', m, x:u.el[m]})));
+    const mine = ADJ.filter(a => a.unit === u.id);
+    const kindTxt = w => w === 'el' ? t('Electricity (estimate)') : t('Service fee');
+    // gas card evidence for a month: did anyone refill gas then? (Rawezh, 16 Dec 2026: the team checks the gas card when someone says they were not living there)
+    const gasIn = m => { const z = (u.gasRech || []).filter(r => r.d.slice(0, 7) === m && r.m3 > 0), c = u.tx.filter(x => x.cat === 'LPG gas & gas card' && (x.date || '').slice(0, 7) === m && +x.inc > 0);
+      const opened = (u.gas || []).map(g => g.opened).filter(Boolean).sort()[0];
+      const parts = [];
+      if (z.length) parts.push(t('Zenner: {n} gas refills in {m} ({q} m³, {d})', {n:z.length, m:mLabel(m), q:fmt1(z.reduce((a, r) => a + r.m3, 0)), d:z.map(r => r.d.slice(8, 10) + '/' + r.d.slice(5, 7)).join(', ')}));
+      if (c.length) parts.push(t('Cash book: {n} gas lines in {m}', {n:c.length, m:mLabel(m)}));
+      if (!parts.length) parts.push((u.gas || []).length ? t('No gas refill in {m}.', {m:mLabel(m)}) : t('No gas card linked to this apartment.'));
+      if (opened) parts.push(t('Gas card opened {d}', {d:opened}));
+      return parts.join(' · '); };
+    if (opts.length || mine.length) {
+      v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Forgive a month')}</h2>
+        ${mine.map((a, i) => `<div class="issue"><b>${kindTxt(a.what)} · ${mLabel(a.month)}</b>: ${a.charge ? t('{n} days charged ({x} IQD)', {n:a.days, x:fmt(a.charge)}) : t('forgiven')} · ${esc(a.why)} · <span class="faint small">${esc(a.by)}, ${esc(atTxt(a.at))}</span> <button class="btn ghost sm" data-undo="${i}" type="button">${t('Undo')}</button></div>`).join('')}
+        ${opts.length ? `<form id="fgf" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
+          <label class="small">${t('Month')}<select id="fgM">${opts.map(o => `<option value="${o.k}">${kindTxt(o.what)} · ${mLabel(o.m)} · ${fmt(o.x.exp)}</option>`).join('')}</select></label>
           <label class="small">${t('Decision')}<select id="fgK"><option value="all">${t('Forgive the whole month')}</option><option value="days">${t('Charge only the days left')}</option></select></label>
           <label class="small" id="fgDL" hidden>${t('Days to charge')}<input type="number" id="fgD" min="1" max="30" style="width:80px"></label>
           <label class="small" style="flex:1;min-width:200px">${t('Reason')}<input id="fgW" autocomplete="off"></label>
-          <button class="btn primary sm" type="submit">${t('Save')}</button></form><p class="small faint" id="fgX"></p>` : ''}</div>`));
+          <button class="btn primary sm" type="submit">${t('Save')}</button></form><p class="small" id="fgG"></p><p class="small faint" id="fgX"></p>` : ''}</div>`));
       const f = $('#fgf', v);
       const dim = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
-      const calc = () => { const m = $('#fgM', f).value, x = u.svc[m], n = +$('#fgD', f).value || 0;
-        return {m, n, charge:n > 0 && n < dim(m) ? Math.round(x.exp * n / dim(m) / 250) * 250 : 0}; };
+      const cur = () => opts.find(o => o.k === $('#fgM', f).value);
+      const calc = () => { const o = cur(), n = +$('#fgD', f).value || 0;
+        return {o, m:o.m, n, charge:n > 0 && n < dim(o.m) ? Math.round((o.x.first ? o.x.was : o.x.exp) * n / dim(o.m) / 250) * 250 : 0}; };
       const draw = () => { const days = $('#fgK', f).value === 'days'; $('#fgDL', f).hidden = !days; const c = calc();
-        $('#fgX', v).textContent = !days ? t('{m}: {x} IQD will not be charged.', {m:mLabel(c.m), x:fmt(u.svc[c.m].exp)}) : c.charge ? t('{m}: {n} of {d} days, {x} IQD instead of {y}.', {m:mLabel(c.m), n:c.n, d:dim(c.m), x:fmt(c.charge), y:fmt(u.svc[c.m].exp)}) : ''; };
+        $('#fgG', v).textContent = '⛽ ' + gasIn(c.m);
+        $('#fgX', v).textContent = !days ? t('{m}: {x} IQD will not be charged.', {m:mLabel(c.m), x:fmt(c.o.x.exp)}) : c.charge ? t('{m}: {n} of {d} days, {x} IQD instead of {y}.', {m:mLabel(c.m), n:c.n, d:dim(c.m), x:fmt(c.charge), y:fmt(c.o.x.exp)}) : ''; };
       const preset = () => {   // first month: days left after about a week to move in
-        const m = $('#fgM', f).value, fs = u.feeStart || '';
+        const m = cur().m, fs = u.handover || u.feeStart || '';
         $('#fgD', f).value = fs.slice(0, 7) === m ? Math.max(0, dim(m) - (+fs.slice(8, 10) + 7) + 1) || '' : ''; };
       if (f) { preset(); draw();
         $('#fgM', f).onchange = () => { preset(); draw(); }; f.addEventListener('input', draw);
@@ -1926,7 +1948,7 @@ function unitView(v, id) {
           const why = $('#fgW', f).value.trim(), days = $('#fgK', f).value === 'days', c = calc();
           if (!why) { toast(t('Write the reason, then save.')); $('#fgW', f).focus(); return; }
           if (days && !c.charge) { toast(t('Type the number of days to charge.')); $('#fgD', f).focus(); return; }
-          const rec = {kind:'adj', what:'svc', unit:u.id, month:c.m, days:days ? c.n : null, charge:days ? c.charge : 0, why, by:ME.name, at:new Date().toISOString()};
+          const rec = {kind:'adj', what:c.o.what, unit:u.id, month:c.m, days:days ? c.n : null, charge:days ? c.charge : 0, why, gas:gasIn(c.m), by:ME.name, at:new Date().toISOString()};
           try { await api('POST', 'entries', await encEntry(rec)); await syncNow(); toast(t('Saved')); render(); }
           catch (err) { console.error(err); toast(t('Could not save. Check the connection and try again.')); } }; }
       $$('[data-undo]', v).forEach(b => b.onclick = async () => { const a = mine[+b.dataset.undo];
