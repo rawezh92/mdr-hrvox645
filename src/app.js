@@ -219,6 +219,8 @@ const S = { // UI state
 /* entries typed on the site: kept in this browser, and shared online when config.js names a database */
 const SYNC = window.ST_SYNC && window.ST_SYNC.url && window.ST_SYNC.key ? window.ST_SYNC : null;
 let ENTRIES = store.get('st_entries', []);
+const atTxt = x => new Date(x).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {dateStyle:'medium', timeStyle:'short', timeZone:TZ});
+let ADJ = [];   // the manager's decisions on owed months (forgive, or charge only some days), kept online with the entries (Rawezh, 16 Dec 2026)
 let SYNC_STATE = SYNC ? 'connecting' : 'local';
 const entries = () => ENTRIES.slice();
 const persist = () => store.set('st_entries', ENTRIES);
@@ -254,7 +256,7 @@ async function decRow(r) {
 let syncing = null;
 function syncNow() { if (!SYNC || !EKEY) return Promise.resolve(); return syncing || (syncing = doSync().finally(() => { syncing = null; })); }
 async function doSync() {
-  const before = JSON.stringify(ENTRIES.map(e => e._rid || e.saved));
+  const before = JSON.stringify(ENTRIES.map(e => e._rid || e.saved)), adjBefore = ADJ.map(e => e._rid).join();
   try {
     const arch = store.get('st_arch', []);
     if (arch.length) { await api('PATCH', 'entries?id=in.(' + arch.join(',') + ')', {archived:true}); store.set('st_arch', []); }
@@ -263,11 +265,12 @@ async function doSync() {
     const dec = await Promise.all(rows.map(decRow)), remote = dec.filter((e, i) => e && !rows[i].archived);
     const unreadable = dec.filter(e => !e).length;
     for (const e of dec) if (e && e.src) MIGR.add(e.src);
-    ENTRIES = remote.concat(ENTRIES.filter(e => !e._rid));
+    ADJ = remote.filter(e => e.kind === 'adj');
+    ENTRIES = remote.filter(e => e.kind !== 'adj').concat(ENTRIES.filter(e => !e._rid));
     SYNC_STATE = unreadable ? 'ok-partial:' + unreadable : 'ok';
   } catch (err) { console.error(err); SYNC_STATE = 'offline'; }
   persist();
-  if (D && JSON.stringify(ENTRIES.map(e => e._rid || e.saved)) !== before) { build(); updateBadges(); const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (r !== 'entry') render(); }
+  if (D && (JSON.stringify(ENTRIES.map(e => e._rid || e.saved)) !== before || ADJ.map(e => e._rid).join() !== adjBefore)) { build(); updateBadges(); const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (r !== 'entry') render(); }
   const el = document.getElementById('syncState'); if (el) el.outerHTML = syncPill();
   if (String(SYNC_STATE).startsWith('ok')) migrateChat();
 }
@@ -1148,6 +1151,13 @@ function build() {
       u.issues.push({kind:'Forgiven by the team', text:t(sw.svcOnly ? 'Service fees before {m} are not charged.' : 'Service fees, electricity and old debt before {m} are not charged.', {m:mLabel(sw.before)}) + ' ' + sw.why}); }
     const sf = (cfg.svcForgive || {})[u.id];
     if (sf) for (const m of sf.months) if (st[m] && st[m].status === 'due') { st[m].status = 'forgiven'; u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee ({x} IQD) forgiven.', {m:mLabel(m), x:fmt(st[m].exp)}) + ' ' + sf.why}); }
+    for (const a of ADJ.filter(a => a.unit === u.id && a.what === 'svc')) {   // saved with who and when (Rawezh, 16 Dec 2026)
+      const x = st[a.month]; if (!x || x.status !== 'due') continue;
+      const who = ' (' + a.why + ' · ' + a.by + ', ' + atTxt(a.at) + ')';
+      if (a.charge > 0 && a.charge < x.exp) { x.was = x.exp; x.exp = a.charge; x.days = a.days;
+        u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee: only {n} days charged ({x} IQD instead of {y}).', {m:mLabel(a.month), n:a.days, x:fmt(a.charge), y:fmt(x.was)}) + who}); }
+      else { u.issues.push({kind:'Forgiven by the team', text:t('{m} service fee ({x} IQD) forgiven.', {m:mLabel(a.month), x:fmt(x.exp)}) + who}); x.status = 'forgiven'; }
+    }
     const ec = (cfg.elecCredit || {})[u.id];   // fees charged by mistake, their money moved to electricity (Rawezh, 5 Dec 2026)
     if (ec) for (const m of ec.fromMonths || []) if (st[m]) { st[m].status = 'moved'; st[m].exp = 0; }
     u.svc = st; u.svcDue = due;
@@ -1861,10 +1871,44 @@ function unitView(v, id) {
   v.append(g);
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' || x.status === 'forgiven' ? 'na' : 'paid';
-      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
+      const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.was ? ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)}) : '') + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
+  if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
+    const dueM = sm.filter(m => u.svc[m] && u.svc[m].status === 'due'), mine = ADJ.filter(a => a.unit === u.id);
+    if (dueM.length || mine.length) {
+      v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Forgive a service month')}</h2>
+        ${mine.map((a, i) => `<div class="issue"><b>${mLabel(a.month)}</b>: ${a.charge ? t('{n} days charged ({x} IQD)', {n:a.days, x:fmt(a.charge)}) : t('forgiven')} · ${esc(a.why)} · <span class="faint small">${esc(a.by)}, ${esc(atTxt(a.at))}</span> <button class="btn ghost sm" data-undo="${i}" type="button">${t('Undo')}</button></div>`).join('')}
+        ${dueM.length ? `<form id="fgf" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
+          <label class="small">${t('Month')}<select id="fgM">${dueM.map(m => `<option value="${m}">${mLabel(m)} · ${fmt(u.svc[m].exp)}</option>`).join('')}</select></label>
+          <label class="small">${t('Decision')}<select id="fgK"><option value="all">${t('Forgive the whole month')}</option><option value="days">${t('Charge only the days left')}</option></select></label>
+          <label class="small" id="fgDL" hidden>${t('Days to charge')}<input type="number" id="fgD" min="1" max="30" style="width:80px"></label>
+          <label class="small" style="flex:1;min-width:200px">${t('Reason')}<input id="fgW" autocomplete="off"></label>
+          <button class="btn primary sm" type="submit">${t('Save')}</button></form><p class="small faint" id="fgX"></p>` : ''}</div>`));
+      const f = $('#fgf', v);
+      const dim = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+      const calc = () => { const m = $('#fgM', f).value, x = u.svc[m], n = +$('#fgD', f).value || 0;
+        return {m, n, charge:n > 0 && n < dim(m) ? Math.round(x.exp * n / dim(m) / 250) * 250 : 0}; };
+      const draw = () => { const days = $('#fgK', f).value === 'days'; $('#fgDL', f).hidden = !days; const c = calc();
+        $('#fgX', v).textContent = !days ? t('{m}: {x} IQD will not be charged.', {m:mLabel(c.m), x:fmt(u.svc[c.m].exp)}) : c.charge ? t('{m}: {n} of {d} days, {x} IQD instead of {y}.', {m:mLabel(c.m), n:c.n, d:dim(c.m), x:fmt(c.charge), y:fmt(u.svc[c.m].exp)}) : ''; };
+      const preset = () => {   // first month: days left after about a week to move in
+        const m = $('#fgM', f).value, fs = u.feeStart || '';
+        $('#fgD', f).value = fs.slice(0, 7) === m ? Math.max(0, dim(m) - (+fs.slice(8, 10) + 7) + 1) || '' : ''; };
+      if (f) { preset(); draw();
+        $('#fgM', f).onchange = () => { preset(); draw(); }; f.addEventListener('input', draw);
+        f.onsubmit = async e => { e.preventDefault();
+          const why = $('#fgW', f).value.trim(), days = $('#fgK', f).value === 'days', c = calc();
+          if (!why) { toast(t('Write the reason, then save.')); $('#fgW', f).focus(); return; }
+          if (days && !c.charge) { toast(t('Type the number of days to charge.')); $('#fgD', f).focus(); return; }
+          const rec = {kind:'adj', what:'svc', unit:u.id, month:c.m, days:days ? c.n : null, charge:days ? c.charge : 0, why, by:ME.name, at:new Date().toISOString()};
+          try { await api('POST', 'entries', await encEntry(rec)); await syncNow(); toast(t('Saved')); render(); }
+          catch (err) { console.error(err); toast(t('Could not save. Check the connection and try again.')); } }; }
+      $$('[data-undo]', v).forEach(b => b.onclick = async () => { const a = mine[+b.dataset.undo];
+        try { await api('PATCH', 'entries?id=in.(' + a._rid + ')', {archived:true}); await syncNow(); render(); }
+        catch (err) { console.error(err); toast(t('Could not save. Check the connection and try again.')); } });
+    }
+  }
   // electricity
   if (u.bills.length) {
     v.append(h(`<div class="grid cols-2" style="margin-top:14px"><div class="card flush"><h2>Meter readings</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Previous</th><th class="n">Current</th><th class="n">kWh</th><th class="n">Bill</th><th>Note</th></tr></thead><tbody>
