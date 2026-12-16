@@ -1722,7 +1722,7 @@ function dashboard(v) {
       b.disabled = false; b.textContent = t('Share dashboard');
     };
   }
-  // flags first: always visible when the site opens (Rawezh, 4 Dec 2026)
+  // flags: moved to the bottom of the page below (Rawezh, 16 Dec 2026)
   const fl = {}; for (const u of M.unitList) for (const x of u.issues) { const k = x.kind; fl[k] = fl[k] || {n:0, bad:0, units:new Set()}; fl[k].n++; if (x.bad) fl[k].bad++; fl[k].units.add(u.id); }
   const flags = Object.entries(fl).sort((a, b) => b[1].bad - a[1].bad || b[1].n - a[1].n);
   if (flags.length) v.append(h(`<div class="card flags" style="margin-bottom:14px"><div class="card-head"><h2>⚑ ${t('Flags to check')} <span class="faint">(${flags.reduce((a, x) => a + x[1].n, 0)})</span></h2><a class="btn sm" href="#/issues">${t('Open the Issues page')}</a></div>
@@ -1783,6 +1783,7 @@ function dashboard(v) {
       </div></div>
   </div>`));
   $$('tr[data-u]', v).forEach(tr => tr.onclick = () => location.hash = '#/unit/' + tr.dataset.u);
+  const fc = $('.card.flags', v); if (fc) { fc.style.margin = '14px 0 0'; v.append(fc); }   // flags at the bottom of the dashboard (Rawezh, 16 Dec 2026)
 }
 
 /* ---------------- apartments list ---------------- */
