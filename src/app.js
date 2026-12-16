@@ -1079,6 +1079,8 @@ function build() {
   const colour = new Map(D.colour.map(c => [c.unit, c]));
   const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
   const lastM = D.transactions.filter(t => t.sheet !== 'chat').map(t => t.month).filter(Boolean).sort().pop();
+  const METER_SPAN = {};   // first and last month of the meter sheets, per building
+  for (const b of D.meter) { const k = b.unit[0], x = METER_SPAN[k] || (METER_SPAN[k] = [b.month, b.month]); if (b.month < x[0]) x[0] = b.month; if (b.month > x[1]) x[1] = b.month; }
   const dueThrough = S.dueThrough && S.dueThrough <= addM(todayISO().slice(0,7), 1) ? S.dueThrough : lastM;
 
   for (const u of units.values()) {
@@ -1256,6 +1258,17 @@ function build() {
       if (ec.target > cur) el.adj = {status:'due', exp:ec.target - cur, kwh:null, by:[], adj:true};
     }
     u.el = el;
+    // lived-in months with no meter reading on file: maybe no meter yet (Rawezh, 16 Dec 2026)
+    const mb = METER_SPAN[u.building];
+    if (mb && u.lived && !u.vip && (u.handover || u.feeStart)) {
+      let s0 = (u.handover || u.feeStart).slice(0, 7); if (s0 < mb[0]) s0 = mb[0];
+      if (sw && s0 < sw.before) s0 = sw.before;
+      const have = new Set(u.bills.map(b => b.month).concat(Object.keys(el)));
+      const miss = s0 <= mb[1] ? mRange(s0, mb[1]).filter(m => !have.has(m)) : [];
+      if (miss.length) { const none = !u.bills.length, ml = miss.map(mLabel).join(', '), since = u.handover || u.feeStart; u.noMeter = miss;
+        u.issues.push(none ? {kind:'No meter reading', bad:true, text:t('Lived in since {d}, but no meter reading is on file for any month ({m}). The apartment may not have a meter yet, so no electricity is charged.', {d:since, m:ml})}
+          : {kind:'Months without a meter reading', text:t('No meter reading for {m}, although lived in since {d}. No electricity is charged for those months; the first reading may have been taken later.', {d:since, m:ml})}); }
+    }
     u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
     u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
@@ -1310,7 +1323,6 @@ function build() {
     for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${flagTxt(t.flags)}`});
     if (u.tx.some(t => t.inc) && u.sold === 'No') u.issues.push({kind:'Status', text:'Payments recorded but the sales list says not sold'});
     if (u.lived && !u.phone && u.owed > 0) u.issues.push({kind:'Contact', text:'Owes money but has no phone number on file'});
-    if (u.lived && !u.bills.length && u.building === 'B') u.issues.push({kind:'No meter reading', text:'Lived in but no meter reading on file'});
     if (u.notes) u.notes.split(';').map(x => x.trim()).filter(Boolean).forEach(x => /missing|fixed|future|check/i.test(x) && u.issues.push({kind:'Units sheet', text:x}));
   }
   // month aggregates
