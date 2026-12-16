@@ -1266,7 +1266,9 @@ function build() {
       const have = new Set(u.bills.map(b => b.month).concat(Object.keys(el)));
       const miss = s0 <= mb[1] ? mRange(s0, mb[1]).filter(m => !have.has(m)) : [];
       if (miss.length) { const none = !u.bills.length, ml = miss.map(mLabel).join(', '), since = u.handover || u.feeStart; u.noMeter = miss;
-        u.issues.push(none ? {kind:'No meter reading', bad:true, text:t('Lived in since {d}, but no meter reading is on file for any month ({m}). The apartment may not have a meter yet, so no electricity is charged.', {d:since, m:ml})}
+        // a meter installed recently gets its first reading a month or so later (Rawezh, 16 Dec 2026): red only after 3 months
+        if (none && miss.length < 3) u.issues.push({kind:'Waiting for the first meter reading', text:t('Lived in since {d}; no meter reading yet ({m}). A newly installed meter is read at the end of the month or the next month.', {d:since, m:ml})});
+        else u.issues.push(none ? {kind:'No meter reading', bad:true, text:t('Lived in since {d}, but no meter reading is on file for any month ({m}). The apartment may not have a meter yet, so no electricity is charged.', {d:since, m:ml})}
           : {kind:'Months without a meter reading', text:t('No meter reading for {m}, although lived in since {d}. No electricity is charged for those months; the first reading may have been taken later.', {d:since, m:ml})}); }
     }
     u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
