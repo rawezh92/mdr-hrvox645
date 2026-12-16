@@ -264,6 +264,12 @@ MANUAL = [
     dict(unit='B802', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=1, inc=3000, party='کاک فەرەج', by='Rawezh', desc='1 entrance smart card (کاک فەرەج)'),
     dict(unit='B506', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک هۆگر', by='Rawezh', desc='2 entrance smart cards (کاک هۆگر)'),
     dict(unit='B2005', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, inc=6000, party='کاک لزان', by='Rawezh', desc='2 entrance smart cards (کاک لزان)'),
+    # B708, 16 Dec 2026 (Rawezh, sent 20:02 Baghdad time): paid in person. Service Oct (25% off, 101,250) + Nov (135,000) = 236,250 -> 236,000, 250 written off.
+    # Electricity: Sep and Oct agreed at 50,000 each (the estimate at the time), Nov 55,000 (bill 55,768). Site estimates now Sep 71,640 + Oct 28,584 = 100,224,
+    # so the two months together differ by 224; with Nov the shortfall is 992 -> written off (1,000 rule). Gas 5 m3 at 5,000.
+    dict(unit='B708', date='2026-12-16', at='2026-12-16T20:02:00+03:00', cat='Service fee', inc=236000, months=['2026-10', '2026-11'], writeOff=250, by='Rawezh', desc='Service fee Oct + Nov'),
+    dict(unit='B708', date='2026-12-16', at='2026-12-16T20:02:00+03:00', cat='LPG gas & gas card', item='lpg', qty=5, inc=25000, by='Rawezh', desc='LPG 5 m³'),
+    dict(unit='B708', date='2026-12-16', at='2026-12-16T20:02:00+03:00', cat='Electricity', inc=155000, months=['2026-09', '2026-10', '2026-11'], writeOff=992, by='Rawezh', desc='Electricity Sep 50,000 + Oct 50,000 (estimated, agreed) + Nov 55,000'),
 ]
 # ---- December 2026 cash sheet (the new Cash In / Out file), sent by Rawezh on 8 Dec 2026; merged file (two copies of the sheet, to 15 Dec) on 15 Dec 2026. Read from the file so names stay out of the code.
 # Each row becomes an entry like one typed on the site: the paper receipt number and the name in "Recorded by" are kept.
