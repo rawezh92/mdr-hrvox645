@@ -451,6 +451,23 @@ config['monthsFix'] = {'B303:276': dict(cat='Electricity', months=['2026-10', '2
 config['elecOverride'] = {
     'B1502': dict(paid=['2026-06'], notPaid=['2026-07', '2026-10'], why='Rawezh, 10 Dec 2026: only June electricity is paid; July and October were green in the old colour sheet by mistake.'),
 }
+
+# electricity estimate for months without a meter (Rawezh, 16 Dec 2026): apartment size x average kWh per m2 x season factor
+# (AC makes summer use 3-4x higher). Built from Building B meter months that have real use.
+import statistics as _st
+_sz = {u['id']: u.get('size') for u in units}
+_byM = {}
+for _b in meter:
+    if _b['billable'] and (_b['kwh'] or 0) > 0 and _b['unit'].startswith('B') and _sz.get(_b['unit']):
+        _byM.setdefault(_b['month'], []).append(_b['kwh'] / _sz[_b['unit']])
+if _byM:
+    _med = {m: _st.median(v) for m, v in _byM.items()}
+    _avg = _st.mean(_med.values())
+    _f = {m: round(v / _avg, 3) for m, v in _med.items()}
+    _base = _st.median([_b['kwh'] / _sz[_b['unit']] / _f[_b['month']] for _b in meter
+                        if _b['billable'] and (_b['kwh'] or 0) > 0 and _b['unit'].startswith('B') and _sz.get(_b['unit'])])
+    config['elecModel'] = dict(base=round(_base, 3), f=_f, n={m: len(v) for m, v in _byM.items()},
+                               source='Building B meter readings (median kWh per m2 per month)', said='Rawezh, 16 Dec 2026')
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()

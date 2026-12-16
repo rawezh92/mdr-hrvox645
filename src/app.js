@@ -1179,14 +1179,19 @@ function build() {
     const el = {}; for (const b of bills) el[b.month] = {status:'due', exp:b.bill || 0, kwh:b.kwh, by:[]};
     // Building C had no meters before October 2026: each month from the receive (handover) date to September
     // is charged the average of the October and November bills (Rawezh, 4 Dec 2026). No receive date = no estimate.
-    if (u.building === 'C' && u.handover && (el['2026-10'] || el['2026-11'])) {
+    // estimated months (Rawezh, 16 Dec 2026): apartment size x average kWh per m2 x season factor, billed on the normal tariff.
+    // Without a size or model, the old way: average of the October and November bills (4 Dec 2026).
+    const EM = cfg.elecModel;
+    if (u.building === 'C' && u.handover && ((EM && u.size) || el['2026-10'] || el['2026-11'])) {
       const ref = ['2026-10', '2026-11'].filter(m => el[m]).map(m => el[m].exp);
-      const avg = Math.round(ref.reduce((a, b) => a + b, 0) / ref.length);
+      const avg = ref.length ? Math.round(ref.reduce((a, b) => a + b, 0) / ref.length) : 0;
       // first month: about a week to move in after the clearance, then the days left (Rawezh, 16 Dec 2026; was 1-12 full, 13-24 half, 25+ none)
       const day = +u.handover.slice(8, 10), hm = u.handover.slice(0, 7), hdim = new Date(+hm.slice(0, 4), +hm.slice(5, 7), 0).getDate(), first = Math.max(0, hdim - day - 6) / hdim;
-      for (const m of mRange(u.handover.slice(0, 7), '2026-09')) {
-        const f = m === u.handover.slice(0, 7) ? first : 1;
-        if (f && !el[m]) el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
+      for (const m of mRange(hm, '2026-09')) {
+        const f = m === hm ? first : 1;
+        if (!f || el[m]) continue;
+        if (EM && u.size) { const kwh = Math.round(u.size * EM.base * (EM.f[m] || 1) * f); el[m] = {status:'due', exp:billOf(kwh), kwh, by:[], est:true, model:true, part:f < 1}; }
+        else el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
       }
     }
     for (const f of (cfg.elecForce || {})[u.id] || []) if (!el[f.month]) el[f.month] = {status:'due', exp:f.bill, kwh:f.kwh, by:[], forced:true};
@@ -1905,7 +1910,7 @@ function unitView(v, id) {
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' || x.status === 'forgiven' ? 'na' : 'paid';
       const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.was ? ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)}) : '') + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
-      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
+      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') + (x.model ? ' (' + t('{k} kWh by size and season', {k:fmt(x.kwh)}) + ')' : '') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
