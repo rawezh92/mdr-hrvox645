@@ -1116,6 +1116,12 @@ function build() {
     u.svcWaived = u.svcWaivedMonths.reduce((a, m) => a + exp(m), 0);
     const st = {}; // month -> {status, by:[tx ids], exp}
     for (const m of due) st[m] = {status:'due', exp:exp(m), by:[]};
+    // first month: about a week to move in after the security clearance, then only the days left are charged (Rawezh, 16 Dec 2026)
+    if (u.handover && st[u.handover.slice(0, 7)] && u.handover.slice(0, 7) === startM) {
+      const fm = u.handover.slice(0, 7), dim = new Date(+fm.slice(0, 4), +fm.slice(5, 7), 0).getDate(), left = Math.max(0, dim - +u.handover.slice(8, 10) - 6), x = st[fm];
+      x.was = x.exp; x.days = left; x.first = true; x.exp = Math.round(x.was * left / dim / 250) * 250;
+      if (!x.exp) x.status = 'waived';
+    }
     const svc = u.tx.filter(t => t.cat === 'Service fee' && t.inc > 0).sort((a,b) => (a.date||'').localeCompare(b.date||''));
     u.svcPaid = svc.reduce((a, t) => a + t.inc, 0);
     u.doublePaid = [];
@@ -1276,16 +1282,20 @@ function build() {
       for (const c of u.charges.sort((a, b) => a.date.localeCompare(b.date))) { const use = Math.min(pool[c.cat] || 0, c.amount); pool[c.cat] = (pool[c.cat] || 0) - use; c.left = c.amount - use; } }
     u.chargesOwed = u.charges.reduce((a, c) => a + (c.left || 0), 0);
     for (const c of u.charges) if (c.left > 0) u.issues.push({kind:'Not paid yet', bad:true, text:t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:t(c.cat), d:c.date, x:fmt(c.left)}) + (c.who ? ' (' + c.who + ')' : '')});
-    const fs = u.feeStart || '', fd = +fs.slice(8, 10) || 1, firstF = fd >= 25 ? 0 : fd >= 13 ? 0.5 : 1;
     for (const z of u.tx.filter(x => (x.local || x.flags === 'from the December cash sheet') && +x.inc > 0)) {
       let exp = 0;
-      if (z.cat === 'Service fee' && (z.months || []).length) exp = z.months.reduce((a, m) => a + Math.round((st[m] ? st[m].exp : 0) * (m === fs.slice(0, 7) ? firstF : 1)), 0);
+      if (z.cat === 'Service fee' && (z.months || []).length) exp = z.months.reduce((a, m) => a + (st[m] ? st[m].exp : 0), 0);
       else if (z.item && PRICES[z.item]) exp = itemTotal(z.item, +z.qty || 1, z.date);
       if (!exp) continue;
       const tag = (z.months || []).length ? z.months.map(mShort).join('+') : t(z.cat);
       if (+z.inc < exp - WRITE_OFF_MAX) u.issues.push({kind:'Paid less', text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the fee table says {e}. {g} IQD less (discount or deduction).', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(exp - z.inc)})});
       else if (z.cat === 'Service fee' && +z.inc > exp + OVER_IGNORE) u.credits.push({amt:+z.inc - exp, date:z.date, r:z.receipt || z.id, what:t('Service fee') + ' ' + tag});
       else if (z.item && +z.inc > exp + OVER_IGNORE) u.issues.push({kind:'Paid more than the price list', bad:true, text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the price list says {e}. {g} IQD more: check what else was sold.', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(z.inc - exp)})});
+    }
+    for (const [m, x] of Object.entries(st)) if (x.first && x.was > x.exp && (x.status === 'paid' || x.status === 'sheet')) {
+      const src = x.by.map(id => u.tx.find(z => z.id === id)).filter(Boolean);
+      if (src.some(z => z.local || z.flags === 'from the December cash sheet')) continue;   // already checked against the fee table above
+      if (x.was - x.exp > OVER_IGNORE) u.credits.push({amt:x.was - x.exp, date:src[0] ? src[0].date : null, r:src[0] ? src[0].receipt || src[0].id : t('old sheet'), what:t('Service fee') + ' ' + mShort(m) + ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)})});
     }
     u.credit = u.credits.reduce((a, c) => a + c.amt, 0);
     u.owed = Math.max(0, Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed - u.credit);
