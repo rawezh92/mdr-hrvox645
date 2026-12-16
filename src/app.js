@@ -1190,7 +1190,7 @@ function build() {
       for (const m of mRange(hm, '2026-09')) {
         const f = m === hm ? first : 1;
         if (!f || el[m]) continue;
-        if (EM && u.size) { const kwh = Math.round(u.size * EM.base * (EM.f[m] || 1) * f); el[m] = {status:'due', exp:billOf(kwh), kwh, by:[], est:true, model:true, part:f < 1}; }
+        if (EM && u.size) { const kwh = Math.round(u.size * EM.base * (EM.f[m] || 1) * f); el[m] = {status:'due', exp:Math.round(kwh * cfg.tariff[0][1]), kwh, by:[], est:true, model:true, part:f < 1}; }   // estimates use the lowest rate only (Rawezh, 16 Dec 2026)
         else el[m] = {status:'due', exp:Math.round(avg * f), kwh:null, by:[], est:true, part:f < 1};
       }
     }
@@ -1199,6 +1199,27 @@ function build() {
     const ee = (cfg.elecEst || {})[u.id];   // agreed estimate per month, replaces the meter bill (Rawezh, 5 Dec 2026)
     if (ee) { for (const m of ee.months) el[m] = {status:'due', exp:ee.amount, kwh:null, by:[], est:true};
       u.issues.push({kind:'Estimated electricity', text:t('Electricity for {m} is estimated at {x} IQD a month, agreed by the team.', {m:ee.months.map(mLabel).join(', '), x:fmt(ee.amount)}) + (ee.why ? ' ' + ee.why : '')}); }
+    // months with no meter yet after the clearance: estimated gently (Rawezh, 16 Dec 2026: the project was slow installing meters,
+    // it is not the residents' fault). Size x season, or the apartment's own metered use x season if that is less.
+    const span = METER_SPAN[u.building];
+    if (span && EM && u.size && u.handover && u.lived && !u.vip) {
+      const hm = u.handover.slice(0, 7), hdim = new Date(+hm.slice(0, 4), +hm.slice(5, 7), 0).getDate(), first = Math.max(0, hdim - +u.handover.slice(8, 10) - 6) / hdim;
+      const own = bills.filter(b => b.kwh > 0 && EM.f[b.month]).map(b => b.kwh / EM.f[b.month]), ownLvl = own.length ? own.reduce((a, b) => a + b, 0) / own.length : null;
+      const late = [];
+      for (const m of mRange(hm < span[0] ? span[0] : hm, span[1])) {   // before June: the old size-based debt covers it
+        const f = m === hm ? first : 1;
+        if (!f || el[m] || (sw && m < sw.before)) continue;
+        const row = u.bills.find(b => b.month === m);
+        if (row && !/no previous reading/.test(row.flags || '')) continue;   // carried over, meter changed and so on: not estimated
+        const pb = bills.filter(b => b.month < m).pop(), nb = bills.find(b => b.month > m);
+        if (pb && nb && nb.prev != null && pb.cur != null && Math.abs(nb.prev - pb.cur) < 0.5) continue;   // the next reading already counts it
+        let kwh = Math.round(u.size * EM.base * (EM.f[m] || 1) * f), how = 'size';
+        if (ownLvl != null) { const k2 = Math.round(ownLvl * (EM.f[m] || 1) * f); if (k2 < kwh) { kwh = k2; how = 'own'; } }
+        el[m] = {status:'due', exp:Math.round(kwh * cfg.tariff[0][1]), kwh, by:[], est:true, model:true, late:true, how, part:f < 1};
+        late.push(m);
+      }
+      if (late.length) u.issues.push({kind:'Estimated: meter installed late', text:t('No meter reading for {m}, so electricity is estimated: {x} IQD in all. The lower of apartment size x season and its own metered use x season, at the lowest rate only.', {m:late.map(m => mLabel(m) + ' ' + fmt(el[m].exp)).join(', '), x:fmt(late.reduce((a, m) => a + el[m].exp, 0))})});
+    }
     const sheetEl = new Set(c ? c.elecGreen : []);
     const eo = (cfg.elecOverride || {})[u.id];   // the manager's word beats the old colour sheet (B1502, 10 Dec 2026)
     if (eo) for (const m of eo.notPaid || []) sheetEl.delete(m);
@@ -1276,13 +1297,13 @@ function build() {
     if (mb && u.lived && !u.vip && (u.handover || u.feeStart)) {
       let s0 = (u.handover || u.feeStart).slice(0, 7); if (s0 < mb[0]) s0 = mb[0];
       if (sw && s0 < sw.before) s0 = sw.before;
-      const have = new Set(u.bills.map(b => b.month).concat(Object.keys(el)));
+      const have = new Set(u.bills.map(b => b.month).concat(Object.keys(el).filter(m => !el[m].late)));
       const miss = s0 <= mb[1] ? mRange(s0, mb[1]).filter(m => !have.has(m)) : [];
       if (miss.length) { const none = !u.bills.length, ml = miss.map(mLabel).join(', '), since = u.handover || u.feeStart; u.noMeter = miss;
         // a meter installed recently gets its first reading a month or so later (Rawezh, 16 Dec 2026): red only after 3 months
         if (none && miss.length < 3) u.issues.push({kind:'Waiting for the first meter reading', text:t('Lived in since {d}; no meter reading yet ({m}). A newly installed meter is read at the end of the month or the next month.', {d:since, m:ml})});
-        else u.issues.push(none ? {kind:'No meter reading', bad:true, text:t('Lived in since {d}, but no meter reading is on file for any month ({m}). The apartment may not have a meter yet, so no electricity is charged.', {d:since, m:ml})}
-          : {kind:'Months without a meter reading', text:t('No meter reading for {m}, although lived in since {d}. No electricity is charged for those months; the first reading may have been taken later.', {d:since, m:ml})}); }
+        else u.issues.push(none ? {kind:'No meter reading', bad:true, text:t('Lived in since {d}, but no meter reading is on file for any month ({m}). The apartment may not have a meter yet; electricity is estimated.', {d:since, m:ml})}
+          : {kind:'Months without a meter reading', text:t('No meter reading for {m}, although lived in since {d}. Those months are estimated; the first reading may have been taken later.', {d:since, m:ml})}); }
     }
     u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
@@ -1910,7 +1931,7 @@ function unitView(v, id) {
   const grid = (title, st, months) => `<div class="card"><div class="card-head"><h2>${title}</h2></div><div class="months">${months.map(m => { const x = st[m];
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' || x.status === 'forgiven' ? 'na' : 'paid';
       const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.was ? ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)}) : '') + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
-      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') + (x.model ? ' (' + t('{k} kWh by size and season', {k:fmt(x.kwh)}) + ')' : '') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
+      return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') + (x.model ? ' (' + t(x.how === 'own' ? '{k} kWh by its own use and season' : '{k} kWh by size and season', {k:fmt(x.kwh)}) + ')' + (x.late ? ' · ' + t('meter installed late') : '') : '') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
   const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
