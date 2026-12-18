@@ -153,12 +153,15 @@ async function open(k, remember) {
   EKEY = await crypto.subtle.importKey('raw', b64(k.ek), 'AES-GCM', false, ['encrypt','decrypt']);
   ME = {name:k.name, role:k.role || 'staff'};
   ADMINK = ME.role === 'admin' ? {mk:k.mk, ek:k.ek} : null;
-  if (remember) store.set('st_key', k);
+  CURK = k; if (remember) store.set('st_key', k);
   const pref = store.get('st_lang_' + ME.name) || k.lang; if (pref && pref !== LANG) setLang(pref, false);
   start(data);
 }
+let CURK = null;
 async function tryRemembered() {
-  const k = store.get('st_key'); if (!k || !k.mk) return false;
+  let k = store.get('st_key');
+  if (!k || !k.mk) { try { k = JSON.parse(sessionStorage.getItem('st_skey') || 'null'); sessionStorage.removeItem('st_skey'); } catch { k = null; } }
+  else { try { sessionStorage.removeItem('st_skey'); } catch {} } if (!k || !k.mk) return false;
   try { await loadEnv(); if (!userNames().includes(k.name)) throw 0; await open(k, false); return true; } catch { store.del('st_key'); return false; }
 }
 async function fillNames() {
@@ -196,6 +199,7 @@ let INSTALL = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; const b = $('#installBtn'); if (b) { b.textContent = t('Install on this PC'); b.hidden = false; } });
 window.addEventListener('appinstalled', () => { INSTALL = null; const b = $('#installBtn'); if (b) b.hidden = true; });
 $('#installBtn').addEventListener('click', async () => { if (!INSTALL) return; INSTALL.prompt(); await INSTALL.userChoice.catch(() => {}); INSTALL = null; $('#installBtn').hidden = true; });
+$('#refreshBtn').addEventListener('click', async e => { e.currentTarget.disabled = true; try { await Promise.race([syncNow(), new Promise(r => setTimeout(r, 4000))]); } catch {} try { if (CURK && !store.get('st_key')) sessionStorage.setItem('st_skey', JSON.stringify(CURK)); } catch {} location.reload(); });
 $('#lockBtn').addEventListener('click', () => { store.del('st_key'); location.hash = ''; location.reload(); });
 function setLang(l, rerender = true) {
   LANG = l; store.set('st_lang', l); if (ME) store.set('st_lang_' + ME.name, l);
