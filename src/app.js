@@ -1359,11 +1359,13 @@ function build() {
     }
     u.credit = u.credits.reduce((a, c) => a + c.amt, 0);
     u.feeDiffs = [];
+    let refund = u.tx.filter(x => x.cat === 'Service fee' && x.dir === 'Out').reduce((a, x) => a + (+x.exp || 0), 0);   // service money given back (C1803, 1 Oct 2026)
     for (const z of u.tx.filter(x => x.cat === 'Service fee' && +x.inc > 0)) {
       const ms = Object.keys(st).filter(m => st[m].by.includes(z.id)).sort();
       const svcExp = ms.reduce((a, m) => a + (st[m].exp || 0), 0);
       const oi = otherItems(z), other = oi.amt, parts = [ms.length ? t('Service fee') + ' ' + ms.map(mShort).join('+') + ' ' + fmt(svcExp) : t('no month matched')].concat(oi.parts);
-      const diff = +z.inc - svcExp - other;
+      let diff = +z.inc - svcExp - other;
+      if (diff > 0 && refund > 0) { const back = Math.min(refund, diff); refund -= back; diff -= back; parts.push(t('given back') + ' ' + fmt(back)); }
       if (Math.abs(diff) <= WRITE_OFF_MAX) continue;
       let cr = !!u.credits.find(c => String(c.r) === String(z.receipt || z.id));
       // paid more than the site charges: the extra is the resident's credit (overpayment rule, Rawezh 9 Dec 2026), unless the line is marked to check
