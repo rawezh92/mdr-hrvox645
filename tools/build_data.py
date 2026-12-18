@@ -376,6 +376,10 @@ config['oldDebtOverride'] = {'B1107': 30000, 'B1804': 50000, 'B1502': 100000}
 config['oldDebtDiscount'] = ['B1502']   # team decisions; B1804 cut from 150,000 by earlier staff (found by Rawezh, 5 Dec 2026)
 # B1804, cash book #222 (24 Aug) had no amount. Rawezh, 5 Dec 2026: it was 150,000 for the old debt (cut to 50,000) + June (98,058), rounded up.
 for t in tx:
+    # garbage bags, bins and bed sheets were filed under Garden because "xol" (rubbish) looks like "xoll" (soil). Checked line by line, 18 Dec 2026 (#772, 55,000 for "1 kes" with garden buys, is a sack of soil: kept).
+    if t.get('cat') == 'Garden & landscaping' and t['id'] != 772 and re.search(r'k[ie]{1,2}s[iy]\s*(satl\w*\s*)?xol|satl+[iy]?\s*xol|alagay\s*xol|laylone\s*zbl|sarchaf|klens', t.get('desc') or '', re.I):
+        t['note'] = ((t.get('note') or '') + ' Filed under Garden in the cash book; it is cleaning supplies (rubbish bags, bins, bed sheets). Category corrected 18 Dec 2026.').strip()
+        t['cat'] = 'Cleaning & laundry'
     if t['id'] == 760 and t.get('unit') == 'B1502':   # "[143.2KW]" is C1502's October bill (143.2 kWh); moved on Rawezh's word, 10 Dec 2026
         t.update(unit='C1502', note=((t.get('note') or '') + ' Written as B1502 in the cash book; the 143.2 kWh is C1502\'s October bill. Corrected by Rawezh, 10 Dec 2026.').strip())
     if t['id'] == 456 and t.get('unit') == 'B2102':   # flagged on Rawezh's request, 15 Dec 2026
