@@ -291,6 +291,8 @@ DEC_NOTE = {
     ('LPG', 'C2203', 412): 'Written as B2203 in the cash sheet; Inzar lives in C2203 (Rawezh, 15 Dec 2026).',
     ('LPG', 'B1706', 265): '3 m³ for 18,000 (6,000 per m³); the price from 29 Nov 2026 is 7,000.',
     ('Services', 'B705', 297): 'Written as B205 in the cash sheet; Sarwar is B705 (Rawezh, 15 Dec 2026).',
+    ('Services', 'B1304', None): 'No receipt number on the sheet (electricity was receipt 419). 135,000 is the 201 m² fee; B1304 is a 160 m² apartment (115,000). To check.',
+    ('LPG', None, 423): 'No apartment on the sheet, only the name Muhammed. To check.',
     ('LPG', 'C408', 401): 'Written as 4 m³; 25,000 is 5 m³ at 5,000 (Rawezh, 15 Dec 2026).',
     ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
     ('Electricity', 'B305', 387): 'The same payment was also written with receipt 378 (377 is the service fee, so 378 is probably the real number; 387 is also B2108 on 9 Dec).',
@@ -316,7 +318,7 @@ def dec_rows():
                     w_ = f'{what or ""} {to or ""} {cat or ""} {note or ""}'
                     c = ('Garden & landscaping' if re.search(r'باخچە|jcb|دار', w_, re.I) else 'Cleaning & laundry' if 'سەرچەف' in w_
                          else 'LPG gas & gas card' if 'unigas' in w_.lower() else 'Wages & staff' if re.search(r'workers|krekar|reward', w_, re.I)
-                         else 'Office, equipment & supplies' if re.search(r'supplies|buy', w_, re.I) else 'Other (check)')
+                         else 'Office, equipment & supplies' if re.search(r'supplies|buy|internet|ftth', w_, re.I) else 'Other (check)')
                 out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
                     desc=' · '.join(str(x).strip() for x in (what, note) if x) or c, sheetName=sheet)); continue
             b, u, name = str(r[2] or '').strip(), r[3], r[4]
