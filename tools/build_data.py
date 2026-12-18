@@ -276,7 +276,7 @@ MANUAL = [
 DEC = os.environ.get('ST_DEC', '/mnt/project-files/master/December 2026 - Cash In Out.xlsx')
 # rows already on the site (typed there, or given in chat on 5 Dec): sheet -> receipt numbers
 DEC_BOOK = []   # 'unit:receipt' of site entries that the December cash sheet also has
-DEC_SKIP = {'Services': {268, 283}, 'Electricity': {268, 273, 278, 281, 285, 254}}
+DEC_SKIP = {'Services': {268, 283, 425}, 'Electricity': {268, 273, 278, 281, 285, 254, 426}, 'LPG': {424}}   # 424-426: B708 of 16 Dec, already recorded by the manager (with write-offs)
 # notes for rows whose amount differs from the price list or the bills (flagged to Rawezh, 8 Dec 2026; amounts kept as written)
 DEC_NOTE = {
     ('Services', 'B2005'): 'Changing the door lock (filed under service fees in the sheet).',
