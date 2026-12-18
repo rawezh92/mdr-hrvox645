@@ -317,7 +317,7 @@ def dec_rows():
                 c = 'Office, equipment & supplies' if 'سپلیت' in str(what or '') else CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') or 'dinner' in str(what or '').lower() or 'خواردن' in str(what or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
                 if c == 'Other (check)':   # categories first seen in the merged sheet of 15 Dec 2026
                     w_ = f'{what or ""} {to or ""} {cat or ""} {note or ""}'
-                    c = ('Garden & landscaping' if re.search(r'باخچە|jcb|دار', w_, re.I) else 'Cleaning & laundry' if 'سەرچەف' in w_
+                    c = ('Garden & landscaping' if re.search(r'باخچە|حدیقە|حديقة|garden|jcb|دار', w_, re.I) else 'Cleaning & laundry' if 'سەرچەف' in w_
                          else 'LPG gas & gas card' if 'unigas' in w_.lower() else 'Wages & staff' if re.search(r'workers|krekar|reward', w_, re.I)
                          else 'Office, equipment & supplies' if re.search(r'supplies|buy|internet|ftth', w_, re.I) else 'Other (check)')
                 out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
