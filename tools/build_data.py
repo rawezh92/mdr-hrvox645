@@ -291,7 +291,8 @@ DEC_NOTE = {
     ('LPG', 'C2203', 412): 'Written as B2203 in the cash sheet; Inzar lives in C2203 (Rawezh, 15 Dec 2026).',
     ('LPG', 'B1706', 265): '3 m³ for 18,000 (6,000 per m³); the price from 29 Nov 2026 is 7,000.',
     ('Services', 'B705', 297): 'Written as B205 in the cash sheet; Sarwar is B705 (Rawezh, 15 Dec 2026).',
-    ('Services', 'B1304', None): 'No receipt number on the sheet (electricity was receipt 419). 135,000 is the 201 m² fee; B1304 is a 160 m² apartment (115,000). To check.',
+    ('Services', 'B1304', None): 'Written as 135,000 in the cash sheet; a typo, the November fee is 115,000 (Rawezh, 18 Dec 2026). No receipt number on the sheet.',
+    ('Electricity', 'B503', 237): 'Paid under the name Omed; the amount matches B503\'s November bill (17,266). The resident is Sarwar; Omed may be a family member.',
     ('LPG', None, 423): 'No apartment on the sheet, only the name Muhammed. To check.',
     ('LPG', 'C408', 401): 'Written as 4 m³; 25,000 is 5 m³ at 5,000 (Rawezh, 15 Dec 2026).',
     ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
@@ -389,7 +390,7 @@ config['charges'] = [
 config['charges'] += DEC_CHARGES
 # cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
 config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
-    'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0']
+    'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0', 'chat:B1304:Service fee:135000:2026-12-16']
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []
