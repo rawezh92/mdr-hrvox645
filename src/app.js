@@ -66,6 +66,12 @@ const PRICES = {
   hdInstall: {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس لەگەڵ دانان`, cat:'HD Box', label:'HD Box with installation', unit:'boxes', short:'HD box (installation)', hist:[['2000-01-01', 50000]]},
   hdOnly:    {ku:q => `${q > 1 ? kd(q) + ' ' : ''}HD بۆکس بەبێ دانان`, cat:'HD Box', label:'HD Box without installation', unit:'boxes', short:'HD box', hist:[['2000-01-01', 40000]]},
 };
+// LPG or a car sticker written on the same cash-book line as a service fee (e.g. "xadamat + 10m LPG bo B608"): that part is not service money
+const otherItems = z => { const d0 = String(z.desc || ''), out = {amt:0, parts:[]};
+  const lm = /lpg|غاز|gaz/i.test(d0) && d0.match(/(\d+(?:\.\d+)?)\s*(?:m³|m3|m\b|M(?=\s*LPG)|مەتر)/i);
+  if (lm) { const q = +lm[1], x = itemTotal('lpg', q, z.date); out.amt += x; out.parts.push(t('LPG gas') + ' ' + q + ' m³ ' + fmt(x)); }
+  if (/stic?ker|ستیکەر|stikar/i.test(d0)) { const x = priceOn('sticker', z.date); out.amt += x; out.parts.push(t('Car sticker') + ' ' + fmt(x)); }
+  return out; };
 const itemTotal = (k, q, date) => { const x = PRICES[k]; return x.base ? priceOn(x.base, date) + Math.round(q * priceOn(x.per, date)) : Math.round(q * priceOn(k, date)); };
 const priceOn = (k, date) => { if (PRICES[k].base) return priceOn(PRICES[k].per, date); let v = 0; for (const [d, x] of PRICES[k].hist) if ((date || todayISO()) >= d) v = x; return v; };
 const OLD_WAIVED = {B905:'the resident swore they did not move in right after the receive date (Rawezh, 4 Dec 2026)'};
@@ -1143,7 +1149,11 @@ function build() {
     const prefer = (list, fav) => list.slice().sort((x, y) => (fav.has(y) - fav.has(x)) || x.localeCompare(y));
     for (const t of svc) {  // payments with no months written: months the sheets mark paid first, then earliest unpaid
       if (t.months && t.months.length) continue;
-      let left = t.inc, used = 0;
+      let left = t.inc - otherItems(t).amt, used = 0;   // LPG or sticker on the same line is not service money (B608, 18 Dec 2026)
+      // too little for the earliest unpaid month but exactly one month's fee (a discounted month, e.g. 50% in September): that month
+      const open0 = prefer(due, sheetSvc).filter(m => st[m].status === 'due');
+      const exact = open0.length && left < st[open0[0]].exp - WRITE_OFF_MAX ? open0.find(m => Math.abs(st[m].exp - left) <= WRITE_OFF_MAX) : null;
+      if (exact) { st[exact].status = 'inferred'; st[exact].by.push(t.id); t._alloc = 1; continue; }
       for (const m of prefer(due, sheetSvc)) {
         if (st[m].status !== 'due') continue;
         if (used && left < st[m].exp * 0.5) break;
@@ -1348,6 +1358,19 @@ function build() {
       if (x.was - x.exp > OVER_IGNORE) u.credits.push({amt:x.was - x.exp, date:src[0] ? src[0].date : null, r:src[0] ? src[0].receipt || src[0].id : t('old sheet'), what:t('Service fee') + ' ' + mShort(m) + ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)})});
     }
     u.credit = u.credits.reduce((a, c) => a + c.amt, 0);
+    u.feeDiffs = [];
+    for (const z of u.tx.filter(x => x.cat === 'Service fee' && +x.inc > 0)) {
+      const ms = Object.keys(st).filter(m => st[m].by.includes(z.id)).sort();
+      const svcExp = ms.reduce((a, m) => a + (st[m].exp || 0), 0);
+      const oi = otherItems(z), other = oi.amt, parts = [ms.length ? t('Service fee') + ' ' + ms.map(mShort).join('+') + ' ' + fmt(svcExp) : t('no month matched')].concat(oi.parts);
+      const diff = +z.inc - svcExp - other;
+      if (Math.abs(diff) <= WRITE_OFF_MAX) continue;
+      let cr = !!u.credits.find(c => String(c.r) === String(z.receipt || z.id));
+      // paid more than the site charges: the extra is the resident's credit (overpayment rule, Rawezh 9 Dec 2026), unless the line is marked to check
+      if (!cr && diff > OVER_IGNORE && !/check/i.test(z.flags || '')) { u.credits.push({amt:diff, date:z.date, r:z.receipt || z.id, what:t('Service fee') + ' ' + (ms.map(mShort).join('+') || '?') + ' · ' + t('paid more than the site charges')}); cr = true; }
+      u.feeDiffs.push({unit:u.id, tx:z, months:ms, paid:+z.inc, exp:svcExp + other, diff, parts, credit:cr});
+    }
+    u.credit = u.credits.reduce((a, c) => a + c.amt, 0);
     u.owed = Math.max(0, Math.max(0, u.svcOwed) + Math.max(0, u.elecBal) + u.chargesOwed - u.credit);
     // ---- issues
     if (c && c.check) c.check.split(' | ').forEach(x => u.issues.push({kind:'Not in the cash book', text:x}));
@@ -1355,7 +1378,7 @@ function build() {
       if (a.prev === b.prev && a.cur === b.cur) continue;
       else if (b.prev != null && b.prev !== 0 && a.cur > 0 && Math.abs(a.cur - b.prev) > 0.5) u.issues.push({kind:'Readings do not follow on', bad:true, text:t('{m1} ends at {a} but {m2} starts at {b} ({d} kWh {w}). One of the readings is probably wrong.', {m1:mLabel(a.month), m2:mLabel(b.month), a:fmt1(a.cur), b:fmt1(b.prev), d:fmt1(Math.abs(a.cur - b.prev)), w:t(b.prev < a.cur ? 'counted twice' : 'never billed')})}); } }
     for (const b of u.bills) if (b.flags) u.issues.push({kind:'Meter reading problem', text:`${mLabel(b.month)}: ${b.flags}` + (b.billable ? '' : ' (not billed)'), bad:!b.billable});
-    for (const f of D.feeChecks.filter(f => f.unit === u.id)) u.issues.push({kind:'Fee difference', text:`${f.source}: ${f.months} paid ${fmt(f.paid)} vs table ${fmt(f.tableAmount)} (${f.diff > 0 ? '+' : ''}${fmt(f.diff)})${f.note ? ' · ' + f.note : ''}`, bad:f.diff > 0});
+    for (const f of u.feeDiffs) u.issues.push({kind:'Fee difference', bad:f.diff > 0 && !f.credit, text:t('{d} receipt {r}: paid {x}, the site charges {e} ({p}): {g}.', {d:f.tx.date || '?', r:f.tx.receipt || f.tx.id, x:fmt(f.paid), e:fmt(f.exp), p:f.parts.join(' + '), g:(f.diff > 0 ? '+' : '') + fmt(f.diff)}) + (f.credit ? ' ' + t('Kept as credit.') : '')});
     for (const p of u.doublePaid) u.issues.push({kind:'Paid twice?', text:`${mLabel(p.m)} service fee appears in payments #${p.a} and #${p.b}`, bad:true});
     for (const t of u.tx) if (t.flags && !t.local) u.issues.push({kind:'Cash book', text:`#${t.id} ${t.desc}: ${flagTxt(t.flags)}`});
     if (u.tx.some(t => t.inc) && u.sold === 'No') u.issues.push({kind:'Status', text:'Payments recorded but the sales list says not sold'});
@@ -1375,7 +1398,7 @@ function build() {
   M.issueCount = countIssues();
 }
 function countIssues() {
-  let n = D.feeChecks.length + D.meter.filter(b => b.flags).length + D.colour.filter(c => c.check).length;
+  let n = M.unitList.reduce((a, u) => a + u.feeDiffs.length, 0) + D.meter.filter(b => b.flags).length + D.colour.filter(c => c.check).length;
   n += M.unitList.reduce((a, u) => a + u.doublePaid.length, 0);
   n += M.tx.filter(t => t.flags && !t.local).length;
   return n;
@@ -1823,7 +1846,7 @@ function dashboard(v) {
     </tbody></table></div></div>
     <div class="card"><h2>Needs attention</h2>
       <div class="msgs">
-        <a class="msg bad" href="#/issues">${t('{n} service amounts are higher than the fee table', {n:D.feeChecks.filter(f => f.diff > 0).length})}</a>
+        <a class="msg bad" href="#/issues">${t('{n} service amounts are higher than the fee table', {n:M.unitList.reduce((a, u) => a + u.feeDiffs.filter(f => f.diff > 0 && !f.credit).length, 0)})}</a>
         ${(n => n ? `<a class="msg bad" href="#/issues">${t('{n} apartment-months look paid twice', {n})}</a>` : '<div class="msg good">No service-fee month is paid twice</div>')(M.unitList.reduce((a, u) => a + u.doublePaid.length, 0))}
         <a class="msg warn" href="#/issues">${t('{n} meter bills held back (meter changed, missing or duplicate readings)', {n:D.meter.filter(b => !b.billable).length})}</a>
         <a class="msg warn" href="#/issues">${t('{n} Building B apartments where the old colour sheet and the cash book disagree', {n:D.colour.filter(c => c.check).length})}</a>
@@ -2260,13 +2283,13 @@ function issues(v) {
   const tbl = (head, rows) => `<div class="tbl-wrap"><table><thead><tr>${head.map(x => `<th class="${/IQD|Diff|Paid|Table|kWh|Bill/.test(x) ? 'n' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${head.length}" class="empty">None.</td></tr>`}</tbody></table></div>`;
   const ua = id => id && M.units.has(id) ? `<a href="#/unit/${id}">${id}</a>` : esc(id || '');
   const dbl = M.unitList.flatMap(u => u.doublePaid.map(p => ({u, ...p})));
-  const fc = D.feeChecks.slice().sort((a, b) => b.diff - a.diff);
+  const fc = M.unitList.flatMap(u => u.feeDiffs).sort((a, b) => b.diff - a.diff);
   const mf = D.meter.filter(b => b.flags);
   const cc = D.colour.filter(c => c.check);
   const tf = M.tx.filter(t => t.flags && !t.local);
   let html = '';
   html += sec('Service fee paid twice for the same month', dbl.length, `<p class="note">Two cash-book lines name the same month for the same apartment. Could be a double charge, or a typo in the month.</p>` + tbl(['Apartment','Month','Line A','Line B'], dbl.map(d => `<tr><td>${ua(d.u.id)}</td><td>${mLabel(d.m)}</td><td>${lineTxt(d.a)}</td><td>${lineTxt(d.b)}</td></tr>`)), dbl.length > 0, dbl.length ? 'bad' : 'good');
-  html += sec('Service amounts that differ from the fee table', fc.length, `<p class="note">Higher than the table (red) needs checking. Lower is allowed for discounts and part months, but each should be confirmed.</p>` + tbl(['Apartment','Source','Months','Paid','Table','Diff','Note'], fc.map(f => `<tr><td>${ua(f.unit)}</td><td>${esc(f.source)}</td><td>${esc(f.months)}</td><td class="n">${fmt(f.paid)}</td><td class="n">${fmt(f.tableAmount)}</td><td class="n" style="color:${f.diff > 0 ? 'var(--bad-text)' : 'var(--text-2)'};font-weight:600">${f.diff > 0 ? '+' : ''}${fmt(f.diff)}</td><td class="rtl">${esc(f.note || '')}</td></tr>`)), true, 'bad');
+  html += sec('Service amounts that differ from the fee table', fc.length, `<p class="note">${t('Each service payment compared with what the site charges for the months it paid, after discounts and the first-month days, plus any LPG or sticker named on the same line. Remainders of 1,000 or less are written off and not listed.')}</p>` + tbl(['Apartment','Date','Receipt','Paid','Site charges','Diff','Made of','Cash book text'], fc.map(f => `<tr><td>${ua(f.unit)}</td><td style="white-space:nowrap">${f.tx.date || '?'}</td><td class="faint">${esc(String(f.tx.receipt || f.tx.id))}</td><td class="n">${fmt(f.paid)}</td><td class="n">${fmt(f.exp)}</td><td class="n"><span class="pill ${f.diff > 0 && !f.credit ? 'bad' : 'warn'}">${f.diff > 0 ? '+' : ''}${fmt(f.diff)}</span>${f.credit ? ' <span class="faint small">' + t('credit') + '</span>' : ''}</td><td class="small">${esc(f.parts.join(' + '))}</td><td class="wrap rtl">${descCell(f.tx.desc)}</td></tr>`)), true);
   html += sec('Meter readings with problems', mf.length, `<p class="note">Struck-out bills are not charged until the meter is checked.</p>` + tbl(['Apartment','Month','Previous','Current','kWh','Bill','Problem'], mf.map(b => `<tr><td>${ua(b.unit)}</td><td>${mLabel(b.month)}</td><td class="n">${fmt(b.prev)}</td><td class="n">${fmt(b.cur)}</td><td class="n">${fmt(b.kwh)}</td><td class="n">${b.billable ? fmt(b.bill) : `<s class="faint">${fmt(b.bill)}</s>`}</td><td>${esc(b.flags)}</td></tr>`)), false);
   html += sec('Old colour sheet disagrees with the cash book (Building B)', cc.length, `<p class="note">The cash book wins unless a receipt says otherwise.</p>` + tbl(['Apartment','What to check'], cc.map(c => `<tr><td>${ua(c.unit)}</td><td>${esc(c.check).replace(/ \| /g, '<br>')}</td></tr>`)), false);
   html += sec('Cash book lines flagged', tf.length, tbl(['#','Date','Description','Apt','In','Out','Flag'], tf.map(t => `<tr><td class="faint">${t.id}</td><td style="white-space:nowrap">${t.date || '?'}</td><td class="wrap rtl">${descCell(t.desc)}</td><td>${ua(t.unit)}</td><td class="n">${t.inc ? fmt(t.inc) : ''}</td><td class="n">${t.exp ? fmt(t.exp) : ''}</td><td><span class="flag">${esc(flagTxt(t.flags))}</span></td></tr>`)), false);
