@@ -348,8 +348,9 @@ def dec_rows():
                 else: e.update(cat='Electricity', months=ms(mo), exact=not ms(mo), desc='کارەبا' + (' مانگی ' + '+'.join(str(int(m[5:])) for m in ms(mo)) if ms(mo) else ''))
             elif sheet == 'LPG':
                 q = float(re.sub(r'[^\d.]', '', str(qty))) if qty else 1
-                k = {'LPG refill': 'lpg', 'New gas card': 'gasCard', 'Lost gas card': 'gasCardLost'}.get(item)
-                e.update(cat='LPG gas & gas card', item=k, qty=q if k == 'lpg' else 1, desc=f'LPG {q:g} m³' if k == 'lpg' else str(item))
+                k = {'LPG refill': 'lpg', 'New gas card': 'gasCard', 'New gas card + LPG': 'cardLpg', 'Lost gas card': 'gasCardLost'}.get(item)   # card + LPG on one receipt (Rawezh, 18 Dec 2026)
+                e.update(cat='LPG gas & gas card', item=k, qty=q if k in ('lpg', 'cardLpg') else 1,
+                         desc=f'LPG {q:g} m³' if k == 'lpg' else f'New gas card + LPG {q:g} m³' if k == 'cardLpg' else str(item))
             else:
                 k = {'EV card small swap': 'evSmall', 'EV card small new': 'evNew', 'EV card big new': 'evBigNew', 'EV card big swap': 'evBig', 'HD Box installed': 'hdInstall',
                      'HD Box no install': 'hdOnly', 'Car sticker': 'sticker', 'Entrance card': 'entryCard'}.get(item)
@@ -391,7 +392,28 @@ config['charges'] += DEC_CHARGES
 # cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
 config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
     'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0', 'chat:B1304:Service fee:135000:2026-12-16',
-    'chat:null:Wages & staff:0:2026-12-18']   # Qandil's December rent: first recorded on 18 Dec, paid on 12 Dec (receipt 272)
+    'chat:null:Wages & staff:0:2026-12-18',   # Qandil's December rent: first recorded on 18 Dec, paid on 12 Dec (receipt 272)
+    # gas card + LPG lines joined into one 'New gas card + LPG' line (Rawezh, 18 Dec 2026)
+    'chat:B2104:LPG gas & gas card:40000:2026-12-02:256:0',
+    'chat:B2104:LPG gas & gas card:21000:2026-12-02:256:0',
+    'chat:C1805:LPG gas & gas card:40000:2026-12-06:352:0',
+    'chat:C1805:LPG gas & gas card:35000:2026-12-06:352:0',
+    'chat:C1503:LPG gas & gas card:40000:2026-12-06:354:0',
+    'chat:C1503:LPG gas & gas card:70000:2026-12-06:354:0',
+    'chat:C1303:LPG gas & gas card:35000:2026-12-06:355:0',
+    'chat:C1303:LPG gas & gas card:40000:2026-12-06:355:0',
+    'chat:C2101:LPG gas & gas card:40000:2026-12-12:214:0',
+    'chat:C2101:LPG gas & gas card:14000:2026-12-12:214:0',
+    'chat:C506:LPG gas & gas card:40000:2026-12-12:394:0',
+    'chat:C506:LPG gas & gas card:7000:2026-12-12:394:0',
+    'chat:B1202:LPG gas & gas card:40000:2026-12-16:422:0',
+    'chat:B1202:LPG gas & gas card:25000:2026-12-16:422:0',
+    'chat:B502:LPG gas & gas card:40000:2026-12-17:428:0',
+    'chat:B502:LPG gas & gas card:15000:2026-12-17:428:0',
+    'chat:C1008:LPG gas & gas card:40000:2026-12-17:430:0',
+    'chat:C1008:LPG gas & gas card:20000:2026-12-17:430:0',
+    # cash out with no receipt: the key now carries the amount, so two lines on one day no longer clash (18 Dec 2026)
+    'chat:null:Fuel & transport:0:2026-12-17', 'chat:null:Wages & staff:0:2026-12-17', 'chat:null:Cleaning & laundry:0:2026-12-18']
 config['client'] = dict(id='qaiwan-mirador', name='Qaiwan Mirador')   # one client for now; ready for more buildings later
 try: config['readers'] = sorted(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'readers.json'))))
 except Exception: config['readers'] = []

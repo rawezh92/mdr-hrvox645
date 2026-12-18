@@ -277,7 +277,7 @@ async function doSync() {
 /* Payments Rawezh gave in chat become normal website entries (Rawezh, 5 Dec 2026): same list, receipt number, print button,
    his name and the real time he sent them. Done once, by the first admin who opens the site; each carries src so it is never added twice. */
 const MIGR = new Set(store.get('st_migr', []));
-const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}` + (x.receipt ? `:${x.receipt}:${x.exp || 0}` : '');
+const chatKey = x => `chat:${x.unit}:${x.cat}:${x.inc}:${x.at || x.date}` + (x.receipt ? `:${x.receipt}:${x.exp || 0}` : +x.exp ? `::${x.exp}` : '');   // money out with no receipt: the amount keeps two such lines apart (18 Dec 2026)
 const chatTx = () => (D ? D.transactions : []).filter(x => x.sheet === 'chat' && !MIGR.has(chatKey(x)) && !DEC_TYPED.has(chatKey(x)));
 /* A December cash-sheet line that staff already typed on the website (same apartment, receipt no., category, amount within 1,000)
    is the same payment: it is counted once, as the website entry, and is never copied in again (Rawezh, 15 Dec 2026). */
