@@ -5,9 +5,8 @@ already encrypted in the browser, so a backup can only be read with the site pas
 Usage: python3 tools/backup.py OUT_DIR   (reads the public URL and publishable key from docs/config.js)"""
 import json, os, re, sys, urllib.request, datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-cfg = open(os.path.join(ROOT, 'docs', 'config.js')).read()
-# docs/config.js is minified (double quotes), so accept either kind of quote
-URL = re.search(r"""url:\s*["']([^"']+)["']""", cfg).group(1).rstrip('/'); KEY = re.search(r"""key:\s*["']([^"']+)["']""", cfg).group(1)
+cfg = open(os.path.join(ROOT, 'src', 'config.js')).read()   # src, not the minified docs copy (backups failed from 10 Dec 2026 because of that)
+URL = re.search(r"url:\s*['\"]([^'\"]+)['\"]", cfg).group(1).rstrip('/'); KEY = re.search(r"key:\s*['\"]([^'\"]+)['\"]", cfg).group(1)
 H = {'apikey': KEY, 'Authorization': 'Bearer ' + KEY}
 TABLES = {'entries': 'created_at', 'meter_readings': 'created_at', 'shift_counts': 'created_at', 'shares': 'created_at', 'receipt_numbers': 'no'}
 
