@@ -220,7 +220,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => rend
 /* ---------------- model ---------------- */
 let D, M; // D = raw data, M = derived model
 const S = { // UI state
-  dueThrough: store.get('st_due', null),
+  dueThrough: (() => { store.del('st_due'); try { return sessionStorage.getItem('st_due'); } catch { return null; } })(),
   includeEmpty: store.get('st_incEmpty', false),
   period: 'all',
   units: {b:'all', status:'all', q:'', sort:'owed', dir:-1},
@@ -1765,7 +1765,8 @@ function dueSelect() {
   const sel = document.createElement('select'); sel.title = 'Count fees owed up to this month';
   const opts = mRange('2026-08', addM(todayISO().slice(0,7), 1));
   sel.innerHTML = opts.map(m => `<option value="${m}" ${m === M.dueThrough ? 'selected' : ''}>${t('Owed up to {m}', {m:mLabel(m)})}</option>`).join('');
-  sel.onchange = () => { S.dueThrough = sel.value; store.set('st_due', sel.value); build(); updateBadges(); render(); };
+  if (M.dueThrough !== M.lastM) { sel.style.borderColor = '#c0392b'; sel.style.color = '#c0392b'; sel.title = t('Not the usual month: chosen on this computer until the app is closed'); }
+  sel.onchange = () => { S.dueThrough = sel.value === M.lastM ? null : sel.value; try { S.dueThrough ? sessionStorage.setItem('st_due', sel.value) : sessionStorage.removeItem('st_due'); } catch {} build(); updateBadges(); render(); };
   return sel;
 }
 
