@@ -939,7 +939,7 @@ function adminView(v) {
     f.onsubmit = async e => {
       e.preventDefault(); const k = kindNow(), nm = name || $('#aName', f).value.trim(), pw = $('#aPw', f).value, msg = $('#aMsg', f);
       if (!nm) return; if (pw !== $('#aPw2', f).value) { msg.textContent = t('The two do not match.'); return; }
-      if (k === 'user' && pw.length < 12) { msg.textContent = t('Use 12 or more characters (a short sentence is easy to remember).'); return; }
+      if (k === 'user' && pw.length < 8) { msg.textContent = t('Use 8 or more characters.'); return; }
       if (k === 'reader' && !/^\d{6}$/.test(pw)) { msg.textContent = t('The PIN must be 6 digits.'); return; }
       if (k === 'reader' && !D.readerKey) { msg.textContent = t('Meter key missing. Ask {dev}.', {dev:DEV}); return; }
       msg.textContent = t('Working…');
