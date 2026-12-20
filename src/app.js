@@ -462,10 +462,14 @@ async function loadCounts() {
   if (!SYNC || !EKEY) return;
   try {
     const rows = await api('GET', 'shift_counts?select=id,iv,payload,created_at&order=created_at.asc');
-    COUNTS = (await Promise.all(rows.map(decRow))).filter(Boolean); COUNT_STATE = 'ok';
+    COUNTS = (await Promise.all(rows.map(decRow))).filter(Boolean).map(c =>   // a dollars-only count leaves the dinars as they were (15 Dec 2026)
+      !c.counted && !Object.keys(c.notes || {}).length && !c.other && c.usd != null ? {...c, counted:null, diff:null, keep:c.expected} : c);
+    const cs = D && D.config.countStart;
+    if (cs) { COUNTS = COUNTS.concat([{at:cs.at, by:cs.by, counted:cs.counted, notes:{}, other:0, expected:null, diff:null, start:null, out:0, keep:cs.counted, note:cs.note, usd:cs.usd, usdExpected:null, usdDiff:null, usdOut:0, usdKeep:cs.usd, fixed:true}]).sort((a, b) => a.at.localeCompare(b.at)); }
+    COUNT_STATE = 'ok';
   } catch (err) { console.error(err); COUNT_STATE = /PGRST205|42P01|does not exist|404/.test(String(err)) ? 'missing' : 'offline'; }
 }
-const isCash = e => !/paid by /.test(e.note || '');
+const isCash = e => !/paid by (?!(نەقد|نقداً|Cash)(\s|·|$))/.test(e.note || '');   // before 20 Dec 2026 the Kurdish/Arabic form saved cash as 'paid by نەقد'
 function shiftSince(at) {
   const es = entries().filter(e => isCash(e) && (!at || (e.saved || '') > at)).sort((a, b) => (a.saved || '').localeCompare(b.saved || ''));
   return {es, cin:es.reduce((a, e) => a + (+e.inc || 0), 0), cout:es.reduce((a, e) => a + (+e.exp || 0), 0)};
@@ -509,9 +513,9 @@ function countView(v) {
     </form>` : ''}
   </div>`));
   if (COUNTS.length) v.append(h(`<div class="card flush" style="margin-top:14px"><h2>${t('Earlier counts')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('When')}</th><th>${t('By')}</th><th class="n">${t('Expected')}</th><th class="n">${t('Counted')}</th><th class="n">${t('Difference')}</th><th class="n">${t('Taken out')}</th>${UADM ? `<th class="n">${t('Dollars')}</th>` : ''}<th>${t('Note')}</th></tr></thead><tbody>
-    ${COUNTS.slice().reverse().slice(0, 40).map(c => `<tr><td style="white-space:nowrap">${tm(c.at)}</td><td>${esc(c.by || '')}</td><td class="n">${c.expected == null ? '—' : fmt(c.expected)}</td><td class="n">${fmt(c.counted)}</td>
-      <td class="n">${c.diff == null ? '<span class="faint">' + t('first count') + '</span>' : c.diff === 0 ? '<span class="pill good">0</span>' : `<span class="pill ${Math.abs(c.diff) <= WRITE_OFF_MAX ? 'warn' : 'bad'}">${c.diff > 0 ? '+' : '−'}${fmt(Math.abs(c.diff))}</span>`}</td>
-      <td class="n">${c.out ? fmt(c.out) : ''}</td>${UADM ? `<td class="n">${c.usd != null ? '$' + fmt(c.usd) + (c.usdDiff ? ` <span class="pill bad">${c.usdDiff > 0 ? '+' : '−'}$${fmt(Math.abs(c.usdDiff))}</span>` : '') + (c.usdOut ? ` <span class="faint small">${t('out')} $${fmt(c.usdOut)}</span>` : '') : ''}</td>` : ''}<td>${esc(c.note || '')}</td></tr>`).join('')}</tbody></table></div></div>`));
+    ${COUNTS.slice().reverse().slice(0, 40).map(c => `<tr><td style="white-space:nowrap">${tm(c.at)}</td><td>${esc(c.by || '')}</td><td class="n">${c.expected == null ? '—' : fmt(c.expected)}</td><td class="n">${c.counted == null ? '<span class="faint">' + t('dollars only') + '</span>' : fmt(c.counted)}</td>
+      <td class="n">${c.counted == null ? '' : c.fixed ? '<span class="pill info">' + t('starting point') + '</span>' : c.diff == null ? '<span class="faint">' + t('first count') + '</span>' : c.diff === 0 ? '<span class="pill good">0</span>' : `<span class="pill ${Math.abs(c.diff) <= WRITE_OFF_MAX ? 'warn' : 'bad'}">${c.diff > 0 ? '+' : '−'}${fmt(Math.abs(c.diff))}</span>`}</td>
+      <td class="n">${c.out ? fmt(c.out) : ''}</td>${UADM ? `<td class="n">${c.usd != null ? '$' + fmt(c.usd) + (c.usdDiff ? ` <span class="pill bad">${c.usdDiff > 0 ? '+' : '−'}$${fmt(Math.abs(c.usdDiff))}</span>` : '') + (c.usdOut ? ` <span class="faint small">${t('out')} $${fmt(c.usdOut)}</span>` : '') : ''}</td>` : ''}<td>${esc(t(c.note || ''))}</td></tr>`).join('')}</tbody></table></div></div>`));
   const f = $('#ccf', v); if (!f) return;
   const usdTotal = () => !UADM ? 0 : USD_NOTES.reduce((a, n) => a + n * (+$(`[data-u="${n}"]`, f).value || 0), 0);
   const usdLast = last && last.usdKeep != null ? last.usdKeep : null;   // dollars are counted on their own, never converted (Rawezh, 15 Dec 2026)
@@ -536,14 +540,15 @@ function countView(v) {
   f.addEventListener('input', draw); draw();
   f.onsubmit = async e => {
     e.preventDefault();
-    const counted = total(), d = expected == null ? null : counted - expected, note = $('#ccNote', f).value.trim(), out = +$('#ccOut', f).value || 0;
+    const iqdT = [...f.querySelectorAll('[data-n], #ccOther')].some(i => i.value !== ''), usdOnly = !iqdT && uTyped() && last;
+    const counted = total(), d = expected == null || usdOnly ? null : counted - expected, note = $('#ccNote', f).value.trim(), out = +$('#ccOut', f).value || 0;
     const usd = usdTotal(), usdOut = UADM ? +$('#ccUsdOut', f).value || 0 : 0, ut = uTyped(), ud = usdLast == null || !ut ? null : usd - usdLast;
     if (usdOut > usd) { toast(t('You cannot take out more than was counted.')); return; }
     const usdNotes = {}; for (const n of USD_NOTES) { const q = +$(`[data-u="${n}"]`, f).value || 0; if (q) usdNotes[n] = q; }
     if ((d || ud) && !note) { toast(t('Write a note explaining the difference, then save.')); $('#ccNote', f).focus(); return; }
     if (out > counted) { toast(t('You cannot take out more than was counted.')); return; }
     const notes = {}; for (const n of NOTES) { const q = +$(`[data-n="${n}"]`, f).value || 0; if (q) notes[n] = q; }
-    const rec = {at:new Date().toISOString(), by:ME.name, counted, notes, other:+$('#ccOther', f).value || 0, expected, diff:d, start, cashIn:sh.cin, cashOut:sh.cout, entries:sh.es.length, out, keep:counted - out, note:note || null, usd:ut ? usd : null, usdNotes, usdExpected:usdLast, usdDiff:ud, usdOut, usdKeep:ut ? usd - usdOut : usdLast};
+    const rec = {at:new Date().toISOString(), by:ME.name, counted:usdOnly ? null : counted, notes, other:+$('#ccOther', f).value || 0, expected, diff:d, start, cashIn:sh.cin, cashOut:sh.cout, entries:sh.es.length, out:usdOnly ? 0 : out, keep:usdOnly ? expected : counted - out, note:note || null, usd:ut ? usd : null, usdNotes, usdExpected:usdLast, usdDiff:ud, usdOut, usdKeep:ut ? usd - usdOut : usdLast};
     const btn = $('#ccSave', f); btn.disabled = true;
     try { await api('POST', 'shift_counts', await encEntry(rec)); await loadCounts(); render(); toast(t('Count saved')); }
     catch (err) { console.error(err); btn.disabled = false; toast(t('Could not save. Check the connection and try again.')); }
@@ -1615,7 +1620,7 @@ function invoiceHTML(e) {
   const party = e.party || (u && u.resident) || '';
   const staff = e.by || '', other = party;
   const pay = /paid by (\w[\w ]*)/.exec(e.note || ''); const payTxt = pay ? (pay[1] === 'FIB' ? 'FIB' : 'گواستنەوە') : 'نەختینە (کاش)';
-  const note = (e.note || '').replace(/\s*·?\s*paid by [\w ]+/, '').trim().replace(/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/, 'تۆمارکراوە لەلایەن بەڕێوەبەر');
+  const note = (e.note || '').replace(/\s*·?\s*paid by [^·]+/, '').trim().replace(/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/, 'تۆمارکراوە لەلایەن بەڕێوەبەر');
   const copies = isIn ? ['کۆپی پارەدەر (کرێچی)', 'کۆپی سێرڤیس تایم'] : ['کۆپی وەرگر', 'کۆپی سێرڤیس تایم'];   // A4 torn in half: two equal copies
   const row = (k, v, full) => v ? `<div class="r${full ? ' f' : ''}"><span>${k}</span><b>${v}</b></div>` : '';
   const one = copy => `<section class="inv">
@@ -2106,7 +2111,7 @@ function entry(v, preUnit) {
     <div class="field full" id="bizField" hidden><label>${t('Electricity bills paid for')}</label><div class="chips" id="fBiz"></div><small>${t('Tick every bill this payment covers. Bills already paid are crossed out.')}</small></div>
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
     <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
-    <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option>Cash</option><option>FIB</option><option>Other transfer</option></select></div>
+    <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option value="Cash">Cash</option><option value="FIB">FIB</option><option value="Other transfer">Other transfer</option></select></div>
     <div class="field full"><label for="fWho" id="fWhoLab">Received from</label><input id="fWho" autocomplete="off" placeholder="Name for the printed receipt"></div>
     <div class="field full"><label for="fDesc">Description</label><input id="fDesc" autocomplete="off" placeholder="Filled in for you; edit if needed"></div>
     <div class="field full"><label for="fNote">Note</label><input id="fNote" autocomplete="off" placeholder="Why the amount differs, who paid, etc."></div>

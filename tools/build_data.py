@@ -440,6 +440,9 @@ config['elecExtraWhy'] = {'B1102': 'Rawezh: may cover 2 months that had no meter
 config['svcWaive']['B1905'] = dict(date='2026-12-08', at='2026-12-08T15:53:00+03:00', before='2026-11', svcOnly=True,
     why='The resident stayed only 2 weeks (one in November, one in December) and paid 20,000. The apartment is empty now.')
 # single service-fee months the team forgave (shown as forgiven, never as debt)
+# Cash count starting point (Rawezh, chat 18 Dec 2026, about 13:55 Baghdad): there is no 1 Dec opening balance, so this count is the start.
+config['countStart'] = dict(at='2026-12-18T10:55:00Z', by='Rawezh', counted=3109250, usd=1150, fib=248650,
+    note='Starting point (Rawezh, 18 Dec 2026): 3,109,250 IQD cash in the drawer, 248,650 IQD on FIB (not in the drawer), $1,150 company money.')
 config['svcForgive'] = {'B2102': dict(months=['2026-08'], date='2026-12-12', at='2026-12-12T18:06:00+03:00', why='(Rawezh, 12 Dec 2026)'),
                        'B1304': dict(months=['2026-09'], date='2026-12-16', at='2026-12-16T16:41:00+03:00', why='Security clearance 23 Sep 2026; a few days are needed to move in (Rawezh, 16 Dec 2026)')}
 config['elecEst'] = {'B305': dict(date='2026-12-08', at='2026-12-07', months=['2026-09', '2026-10'], amount=15000,
