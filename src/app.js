@@ -600,7 +600,7 @@ const isoDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(
 function gasKpi(u) {
   const gi = u.gasInfo, gu = u.gasUse; if (!gi && !gu) return '';
   const avg = gu && gu.intervals ? Math.round(((gu.summer + gu.winter) / 2) * 30.4 * 10) / 10 : null;
-  const l1 = [u.handover ? t('Clearance {d}', {d:esc(u.handover)}) : '', gi ? t('card bought {d}', {d:gi.opened}) : '', t('{n} refills', {n:gi ? gi.n : gu.n})].filter(Boolean).join(' · ');
+  const l1 = t('{n} refills', {n:gi ? gi.n : gu.n});
   const l2 = gu && gu.intervals ? t('About {m} m³ a month on average', {m:fmt1(avg)}) + ' · ' + (gu.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:gu.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:gu.out, p:gu.pm}))
     : gu ? t('Only one refill so far: not enough to estimate use.') : '';
   const src = gi ? t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', ')}) : t('From {n} refills in the cash book (no Zenner card linked)', {n:gu.n});
@@ -1957,6 +1957,7 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
+      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>
