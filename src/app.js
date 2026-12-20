@@ -518,7 +518,9 @@ function countView(v) {
       <td class="n">${c.out ? fmt(c.out) : ''}</td>${UADM ? `<td class="n">${c.usd != null ? '$' + fmt(c.usd) + (c.usdDiff ? ` <span class="pill bad">${c.usdDiff > 0 ? '+' : '−'}$${fmt(Math.abs(c.usdDiff))}</span>` : '') + (c.usdOut ? ` <span class="faint small">${t('out')} $${fmt(c.usdOut)}</span>` : '') : ''}</td>` : ''}<td>${esc(t(c.note || ''))}</td></tr>`).join('')}</tbody></table></div></div>`));
   const f = $('#ccf', v); if (!f) return;
   const usdTotal = () => !UADM ? 0 : USD_NOTES.reduce((a, n) => a + n * (+$(`[data-u="${n}"]`, f).value || 0), 0);
-  const usdLast = last && last.usdKeep != null ? last.usdKeep : null;   // dollars are counted on their own, never converted (Rawezh, 15 Dec 2026)
+  const usdBase = last && last.usdKeep != null ? last.usdKeep : null;
+  const usdMoves = entries().filter(e => e.usd && (!last || (e.saved || '') > last.at));   // payments made or received in dollar bills (20 Dec 2026)
+  const usdLast = usdBase == null ? null : usdBase + usdMoves.reduce((a, e) => a + (e.inc ? +e.usd : -e.usd), 0);   // dollars are counted on their own, never converted (Rawezh, 15 Dec 2026)
   const uTyped = () => UADM && [...f.querySelectorAll('[data-u]')].some(i => i.value !== '');
   const total = () => NOTES.reduce((a, n) => a + n * (+$(`[data-n="${n}"]`, f).value || 0), 0) + (+$('#ccOther', f).value || 0);
   const draw = () => {
@@ -2111,7 +2113,8 @@ function entry(v, preUnit) {
     <div class="field full" id="bizField" hidden><label>${t('Electricity bills paid for')}</label><div class="chips" id="fBiz"></div><small>${t('Tick every bill this payment covers. Bills already paid are crossed out.')}</small></div>
     <div class="field full" id="monField"><label>Months paid for</label><div class="chips" id="fMonths"></div><small>Tick every month this payment covers. Months already paid are crossed out.</small></div>
     <div class="field"><label for="fRec">Receipt no.</label><input id="fRec" autocomplete="off"></div>
-    <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option value="Cash">Cash</option><option value="FIB">FIB</option><option value="Other transfer">Other transfer</option></select></div>
+    <div class="field"><label for="fPay">Paid by</label><select id="fPay"><option value="Cash">Cash</option><option value="FIB">FIB</option><option value="Other transfer">Other transfer</option>${ME && ME.role === 'admin' ? '<option value="USD">Dollars ($)</option>' : ''}</select></div>
+    <div class="field" id="usdField" hidden><label for="fUsd">${t('Dollar amount ($)')}</label><input id="fUsd" inputmode="decimal" autocomplete="off" placeholder="0"><small>${t('Real dollar bills. Write the IQD value in Amount for the books.')}</small></div>
     <div class="field full"><label for="fWho" id="fWhoLab">Received from</label><input id="fWho" autocomplete="off" placeholder="Name for the printed receipt"></div>
     <div class="field full"><label for="fDesc">Description</label><input id="fDesc" autocomplete="off" placeholder="Filled in for you; edit if needed"></div>
     <div class="field full"><label for="fNote">Note</label><input id="fNote" autocomplete="off" placeholder="Why the amount differs, who paid, etc."></div>
@@ -2249,22 +2252,24 @@ function entry(v, preUnit) {
   f('dYest').onclick = () => { f('fDate').value = iqDay(Date.now() - 864e5); dNote(); update(); };
   f('fDate').addEventListener('input', dNote); f('fDate').addEventListener('change', dNote);
   f('fAmt').addEventListener('input', () => { f('fAmt').dataset.touched = '1'; });
+  f('fPay').addEventListener('change', () => { f('usdField').hidden = f('fPay').value !== 'USD'; });
   f('fMonths').addEventListener('change', update);
   f('fBiz').addEventListener('change', update);
   f('fDesc').addEventListener('input', () => f('fDesc').dataset.touched = '1');
   f('fWho').addEventListener('input', () => f('fWho').dataset.touched = '1');
-  f('ef').addEventListener('reset', () => setTimeout(() => { delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); dNote(); update(); }));
+  f('ef').addEventListener('reset', () => setTimeout(() => { f('usdField').hidden = true; delete f('fDesc').dataset.touched; delete f('fWho').dataset.touched; delete f('fAmt').dataset.touched; f('fQty').value = '1'; f('fDate').value = todayISO(); dNote(); update(); }));
   f('ef').addEventListener('submit', async e => {
     e.preventDefault();
     const r = validate(true);
     if (!r.ok) { toast('Fix the red messages first.'); return; }
+    if (f('fPay').value === 'USD' && !(+String(f('fUsd').value).replace(',', '.') > 0)) { toast(t('Write the dollar amount.')); f('fUsd').focus(); return; }
     const serious = r.serious;
     if (serious.length && !f('fNote').value.trim()) { toast('Write a note explaining the red warning, then save.'); f('fNote').focus(); return; }
     const sv = f('fSave'); if (sv.disabled) return; sv.disabled = true; setTimeout(() => { sv.disabled = false; }, 1500);
     const recNo = f('fRec').value.trim() || await nextReceiptNo();
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : r.bz ? null : (r.uid || null), biz:r.bz ? r.bz.key : null, bizSheets:r.bz && !f('bizField').hidden ? bizSel() : null,
-      months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
+      months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null, usd:f('fPay').value === 'USD' ? +String(f('fUsd').value).replace(',', '.') || null : null,
       item:f('itemField').hidden ? null : (f('fItem').value || null), qty:f('qtyField').hidden ? null : +String(f('fQty').value).replace(',', '.') || null, receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
     const saved = all[all.length - 1];
     saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
