@@ -2216,7 +2216,9 @@ function entry(v, preUnit) {
       else out.push(['good', t('Matches the fee table.')]);
     }
     const rec = f('fRec').value.trim();
-    if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', t('Receipt no. {r} is already in the cash book.', {r:rec}), 'rec']);
+    const same = rec && M.tx.find(t => t.receipt && String(t.receipt) === rec && (t.unit || null) === (u ? u.id : (uid || null)) && t.cat === cat && (+(dir === 'In' ? t.inc : t.exp) || 0) === amt);
+    if (same) out.push(['bad', t('This payment is already saved: receipt {r}, {u}, {x} IQD, on {d}. It will not be saved twice.', {r:rec, u:same.unit || '', x:fmt(amt), d:same.date}), 'block']);
+    else if (rec && M.tx.some(t => t.receipt && String(t.receipt) === rec)) out.push(['bad', t('Receipt no. {r} is already in the cash book.', {r:rec}), 'rec']);
     if (u && !f('itemField').hidden && f('fItem').value === 'gasCard' && u.tx.some(x => x.cat === 'LPG gas & gas card' && /card|kart|karty|karti/i.test(x.desc || '')))
       out.push(['info', t('{u} already bought a gas card. If it was lost, the replacement price is 20,000 IQD.', {u:u.id})]);
     if (u && u.vip && cat === 'Service fee') out.push(['warn', t('{u} is marked VIP (no service fee).', {u:u.id})]);
@@ -2242,9 +2244,8 @@ function entry(v, preUnit) {
     if (!r.ok) { toast('Fix the red messages first.'); return; }
     const serious = r.serious;
     if (serious.length && !f('fNote').value.trim()) { toast('Write a note explaining the red warning, then save.'); f('fNote').focus(); return; }
-    const sv = f('fSave'); sv.disabled = true;
+    const sv = f('fSave'); if (sv.disabled) return; sv.disabled = true; setTimeout(() => { sv.disabled = false; }, 1500);
     const recNo = f('fRec').value.trim() || await nextReceiptNo();
-    sv.disabled = false;
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : r.bz ? null : (r.uid || null), biz:r.bz ? r.bz.key : null, bizSheets:r.bz && !f('bizField').hidden ? bizSel() : null,
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null,
