@@ -597,6 +597,15 @@ function followUp(v) {
    Refills before the security clearance date are left out (may be an earlier resident). */
 const isoAdd = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const isoDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+function gasKpi(u) {
+  const gi = u.gasInfo, gu = u.gasUse; if (!gi && !gu) return '';
+  const avg = gu && gu.intervals ? Math.round(((gu.summer + gu.winter) / 2) * 30.4 * 10) / 10 : null;
+  const l1 = [u.handover ? t('Clearance {d}', {d:esc(u.handover)}) : '', gi ? t('card bought {d}', {d:gi.opened}) : '', t('{n} refills', {n:gi ? gi.n : gu.n})].filter(Boolean).join(' · ');
+  const l2 = gu && gu.intervals ? t('About {m} m³ a month on average', {m:fmt1(avg)}) + ' · ' + (gu.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:gu.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:gu.out, p:gu.pm}))
+    : gu ? t('Only one refill so far: not enough to estimate use.') : '';
+  const src = gi ? t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', ')}) : t('From {n} refills in the cash book (no Zenner card linked)', {n:gu.n});
+  return `<div class="card kpi kpi-wide" title="${esc(src)}"><div class="label">${t('Gas used')} <a class="faint small" href="#/gas">↗</a></div><div class="value">${gi && gi.m3 != null ? fmt1(gi.m3) : '—'}<small>m³</small></div><div class="sub">${l1}${l2 ? '<br>' + l2 : ''}</div></div>`;
+}
 function gasModel(u) {
   const G = D.config.gasSeason; if (!G || !G.idx) return null;
   const f = iso => G.idx[+iso.slice(5, 7) - 1], asOf = D.config.zennerAsOf || '';
@@ -1936,6 +1945,7 @@ function unitView(v, id) {
     <div class="card kpi"><div class="label">Electricity owed</div><div class="value" style="${u.elecBal > 0 ? 'color:var(--bad-text)' : ''}">${fmt(u.elecBal)}<small>IQD</small></div><div class="sub">${t('{a} unpaid of {b} meter bills · {c} paid in cash book', {a:u.elecUnpaidMonths.length, b:Object.keys(u.el).length, c:fmt(u.elecPaid)})}</div></div>
     <div class="card kpi"><div class="label">Paid in total</div><div class="value">${fmt(u.paidTotal)}<small>IQD</small></div><div class="sub">${t('{n} payments, last {d}', {n:u.tx.filter(x => x.inc).length, d:u.last || t('never')})}</div></div>
     <div class="card kpi"><div class="label">Electricity used</div><div class="value">${fmt(u.kwh)}<small>kWh</small></div><div class="sub">${t('{n} meter readings', {n:u.bills.length})}${u.smart ? ' · ' + t('Smart meter: {s}', {s:t(u.smart)}) : ''}</div></div>
+    ${gasKpi(u)}
   </div>`));
   if (u.credit > 0) v.append(h(`<details class="card" style="margin-top:14px"><summary><b style="color:var(--good-text)">${t('Credit: {x} IQD', {x:fmt(u.credit)})}</b> <span class="faint small">${t('paid more than billed; used against what they owe')}</span></summary>
     <table style="margin-top:8px"><thead><tr><th>${t('Date')}</th><th>${t('Receipt')}</th><th>${t('For')}</th><th class="n">${t('Extra')}</th></tr></thead><tbody>${u.credits.map(c => `<tr><td>${esc(c.date || '?')}</td><td>${esc(String(c.r))}</td><td>${esc(c.what)}${c.why ? `<div class="faint small">${esc(c.why)}</div>` : ''}</td><td class="n">${fmt(c.amt)}</td></tr>`).join('')}</tbody></table>
@@ -1947,7 +1957,6 @@ function unitView(v, id) {
       <dt>Owner / tenant</dt><dd>${esc(t(u.ownerTenant || '—'))}${u.single ? ' · ' + t('single') : ''}</dd>
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
-      ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}${u.gasUse ? `<dt>${t('Gas use')}</dt><dd>${u.gasUse.intervals ? `${t('Uses about {x} m³ a day now ({s} in summer, {w} in winter)', {x:fmt1(Math.round(u.gasUse.now * 100) / 100), s:fmt1(Math.round(u.gasUse.summer * 100) / 100), w:fmt1(Math.round(u.gasUse.winter * 100) / 100)})}<br>${u.gasUse.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:u.gasUse.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:u.gasUse.out, p:u.gasUse.pm})} <span class="pill">${t('sure: ' + u.gasUse.sure)}</span>` : t('Only one refill so far ({m} m³ on {d}): not enough to estimate use.', {m:fmt1(u.gasUse.lastM3), d:u.gasUse.last})}<br><span class="small faint">${t(u.gasUse.zen ? 'From {n} refills (Zenner + cash book)' : 'From {n} refills in the cash book (no Zenner card linked)', {n:u.gasUse.n})} · <a href="#/gas">${t('Gas use')}</a></span></dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>
