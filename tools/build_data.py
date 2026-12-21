@@ -188,6 +188,7 @@ if os.path.exists(BIZ):
         wf, wv = bw[name], bv[name]
         for i, (rf, rv) in enumerate(zip(wf.iter_rows(min_row=2), wv.iter_rows(min_row=2, values_only=True)), start=2):
             shop, owner = rv[0], rv[1]
+            if s(owner) and s(owner).lower() == 'location' and str(shop).strip() == '15': owner = 'VAN STYLE'   # shop 15 "location" is Van Style barbershop (Rawezh, 21 Dec 2026)
             if shop is None and not owner: continue
             rate = None
             f = rf[5].value
