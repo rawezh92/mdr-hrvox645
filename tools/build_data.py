@@ -327,7 +327,7 @@ DEC_NOTE = {
     ('LPG', 'C408', 401): 'Written as 4 m³; 25,000 is 5 m³ at 5,000 (Rawezh, 15 Dec 2026).',
     ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
     # copy (4) of 24 Dec 2026
-    ('LPG', 'C701', 456): '48,000 = 4 m³ today (20,000) + the 4 m³ of 13 Dec that was not paid, charged at 7,000 per m³ (28,000). The price from 12 Dec is 5,000, so 8,000 more than the price list. To check.',
+    ('LPG', 'C701', 456): '48,000 = 4 m³ today at 5,000 (20,000) + the earlier unpaid 4 m³ at the old price of 7,000 (28,000), as the sheet note says (Rawezh, 24 Dec 2026).',
     ('LPG', None, 465): 'No apartment on the sheet, only the name Ali Dler Xalid. To check.',
     ('LPG', 'C2009', 446): 'New gas card 40,000 plus 10,000 for installation.',
     ('Services', 'C404', 483): 'December fee paid in advance.',
@@ -430,6 +430,9 @@ config['charges'] = [
     dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماریا', by='Rawezh'),
 ]
 config['charges'] += DEC_CHARGES
+for c in config['charges']:   # C701's unpaid 4 m³ (sheet 13 Dec, receipt 235) was at the old price of 7,000 per m³: 28,000, paid with receipt 456 on 20 Dec (Rawezh, 24 Dec 2026)
+    if c['unit'] == 'C701' and c['date'] == '2026-12-13' and c['amount'] == 20000:
+        c.update(amount=28000, note=c.get('note', '') + '; 4 m³ at the old price of 7,000 per m³ = 28,000 (Rawezh, 24 Dec 2026)')
 # cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
 config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
     'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0', 'chat:B1304:Service fee:135000:2026-12-16',

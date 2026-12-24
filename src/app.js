@@ -1359,7 +1359,8 @@ function build() {
     u.charges = (cfg.charges || []).filter(c => c.unit === u.id).map(c => ({...c}));
     if (u.charges.length) { const pool = {};
       for (const x of u.tx) if (+x.inc > 0) for (const c of u.charges) if (x.cat === c.cat && (x.date || '') >= c.date) { pool[c.cat] = (pool[c.cat] || 0) + (+x.inc || 0); break; }
-      for (const c of u.charges.sort((a, b) => a.date.localeCompare(b.date))) { const use = Math.min(pool[c.cat] || 0, c.amount); pool[c.cat] = (pool[c.cat] || 0) - use; c.left = c.amount - use; } }
+      for (const c of u.charges.sort((a, b) => a.date.localeCompare(b.date))) { const use = Math.min(pool[c.cat] || 0, c.amount); pool[c.cat] = (pool[c.cat] || 0) - use; c.left = c.amount - use;
+        const p0 = use ? u.tx.filter(x => +x.inc > 0 && x.cat === c.cat && (x.date || '') >= c.date).sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0] : null; if (p0) c.paidBy = p0.id; } }
     u.chargesOwed = u.charges.reduce((a, c) => a + (c.left || 0), 0);
     for (const c of u.charges) if (c.left > 0) u.issues.push({kind:'Not paid yet', bad:true, text:t('{q} × {c} taken on {d}, not paid yet: {x} IQD.', {q:c.qty || 1, c:t(c.cat), d:c.date, x:fmt(c.left)}) + (c.who ? ' (' + c.who + ')' : '')});
     for (const z of u.tx.filter(x => (x.local || x.flags === 'from the December cash sheet') && +x.inc > 0)) {
@@ -1367,6 +1368,7 @@ function build() {
       if (z.cat === 'Service fee' && (z.months || []).length) exp = z.months.reduce((a, m) => a + (st[m] ? st[m].exp : 0), 0);
       else if (z.item && PRICES[z.item]) exp = itemTotal(z.item, +z.qty || 1, z.date);
       if (!exp) continue;
+      exp += u.charges.filter(c => c.paidBy === z.id).reduce((a, c) => a + c.amount - (c.left || 0), 0);   // the same receipt also paid something taken earlier (C701, 24 Dec 2026)
       const tag = (z.months || []).length ? z.months.map(mShort).join('+') : t(z.cat);
       if (+z.inc < exp - WRITE_OFF_MAX) u.issues.push({kind:'Paid less', text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the fee table says {e}. {g} IQD less (discount or deduction).', {r:z.receipt || z.id, d:z.date, x:fmt(z.inc), m:tag, e:fmt(exp), g:fmt(exp - z.inc)})});
       else if (z.cat === 'Service fee' && +z.inc > exp + OVER_IGNORE) u.credits.push({amt:+z.inc - exp, date:z.date, r:z.receipt || z.id, what:t('Service fee') + ' ' + tag});
