@@ -1137,7 +1137,7 @@ function build() {
     if (startM && start0 && startM < start0) startM = start0;
     u.billable = !!(startM && u.fee && !u.vip && u.sold !== 'Admin floor' && (u.lived || S.includeEmpty));
     const due = u.billable && startM <= dueThrough ? mRange(startM, dueThrough) : [];
-    const exp = m => Math.round(u.fee * (1 - (cfg.discounts[m] || 0)));
+    const exp = m => Math.round(u.fee * (1 - discOf(u.building, m)));
     // VIP / no-charge apartments: what the fee would be, shown but never counted as debt (Rawezh, 4 Dec 2026)
     const wStart = startM || start0;
     u.svcWaivedMonths = u.vip && u.fee && u.sold !== 'Admin floor' && wStart && wStart <= dueThrough ? mRange(wStart, dueThrough) : [];
@@ -1455,10 +1455,11 @@ const bar = (label, data, color, extra = {}) => ({label, data, backgroundColor:c
 /* ---------------- private share links ---------------- */
 const b64url = u => u8b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = s => b64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+const discOf = (b, m) => { const o = (D.config.discountsBld || {})[b] || {}; return m in o ? o[m] : (D.config.discounts[m] || 0); };   // per building (Building C December 2026: 50%, Rawezh 24 Dec)
 async function makeShare(u) {
   const disc = D.config.discounts;
   const st = {v:1, unit:u.id, resident:u.resident, asof:todayISO(), through:M.dueThrough, fee:u.fee, size:u.size, special:u.special, vip:u.vip, by:ME && ME.name,
-    svc:u.svcDue.map(m => [m, u.svc[m].exp, u.svc[m].status === 'due' ? 0 : 1, disc[m] || 0]),
+    svc:u.svcDue.map(m => [m, u.svc[m].exp, u.svc[m].status === 'due' ? 0 : 1, discOf(u.building, m)]),
     el:Object.keys(u.el).sort().map(m => [m, u.el[m].exp, u.el[m].kwh, u.el[m].status === 'due' ? 0 : 1]),
     svcOwed:u.svcOwed, elOwed:u.elecBal};
   return putShare(st);
@@ -2194,7 +2195,7 @@ function entry(v, preUnit) {
       hint = t('Bills ticked: {x} IQD', {x:fmt(exp)}); f('fAmt').dataset.exp = exp;
     } else
     if (u && cat === 'Service fee' && ms.length) {
-      const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - (D.config.discounts[m] || 0))), 0);
+      const exp = ms.reduce((a, m) => a + Math.round(u.fee * (1 - discOf(u.building, m))), 0);
       hint = t('Table amount for {m}: {x} IQD', {m:ms.map(mShort).join(', '), x:fmt(exp)});
       f('fAmt').dataset.exp = exp;
     } else if (u && cat === 'Electricity' && ms.some(m => u.el[m])) {
@@ -2340,7 +2341,7 @@ function settings(v) {
   <div class="grid cols-3">
     <div class="card flush"><h2>Service fee (Buildings B and C)</h2><div class="tbl-wrap"><table><thead><tr><th>Last digit</th><th class="n">m²</th><th class="n">IQD / month</th></tr></thead><tbody>${fees.map(f => `<tr><td>${f[0]}</td><td class="n">${f[1]}</td><td class="n">${fmt(f[2])}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card flush"><h2>${t('Price list')}</h2><div class="tbl-wrap"><table><thead><tr><th>${t('Item')}</th><th>${t('From')}</th><th class="n">${t('Price (IQD)')}</th></tr></thead><tbody>${Object.values(PRICES).filter(x => x.hist).flatMap(x => x.hist.map(([d, v], i) => `<tr><td>${i ? '' : esc(t(x.label)) + ' <span class="faint small">/ ' + esc(t(x.unit)) + '</span>'}</td><td>${d < '2001' ? '—' : d}</td><td class="n">${fmt(v)}</td></tr>`)).join('')}</tbody></table></div></div>
-    <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>${t('{m} onward', {m:mLabel('2026-11')})}</td><td class="n">0%</td></tr></tbody></table></div></div>
+    <div class="card flush"><h2>Discounts</h2><div class="tbl-wrap"><table><thead><tr><th>Month</th><th class="n">Discount</th></tr></thead><tbody>${Object.entries(c.discounts).map(([m, d]) => `<tr><td>${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`).join('')}<tr><td>${t('{m} onward', {m:mLabel('2026-11')})}</td><td class="n">0%</td></tr>${Object.entries(c.discountsBld || {}).flatMap(([b, o]) => Object.entries(o).map(([m, d]) => `<tr><td>${t('Building {b}', {b})} · ${mLabel(m)}</td><td class="n">${pct(d)}</td></tr>`)).join('')}</tbody></table></div></div>
     <div class="card flush"><h2>Electricity tariff</h2><div class="tbl-wrap"><table><thead><tr><th>kWh in the month</th><th class="n">IQD / kWh</th></tr></thead><tbody>${tiers}</tbody></table></div></div>
   </div>
   <div class="card" style="margin-top:14px"><h2>Calculation rules</h2><ul style="margin:0;padding-left:18px;line-height:1.7">
