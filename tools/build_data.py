@@ -548,6 +548,22 @@ if _byM:
                         if _b['billable'] and (_b['kwh'] or 0) > 0 and _b['unit'].startswith('B') and _sz.get(_b['unit'])])
     config['elecModel'] = dict(base=round(_base, 3), f=_f, n={m: len(v) for m, v in _byM.items()},
                                source='Building B meter readings (median kWh per m2 per month)', said='Rawezh, 16 Dec 2026')
+# Signs that someone lives in an apartment the site counts as empty (dashboard asked by Rawezh, 24 Dec 2026). Shown only;
+# not counted as lived in and not billed until Rawezh decides. An owner-only line with no phone in the contact list is not a sign.
+_cl = {}
+for cf in [f for f in CONTACTS if os.path.exists(f)]:
+    for r in openpyxl.load_workbook(cf, data_only=True).active.iter_rows(min_row=2, values_only=True):
+        if r[0]: k = str(r[0]).strip().upper(); _cl[CMOVE.get(k, k)] = r
+for u in units:
+    if u.get('inhabited') in ('Yes', 'Likely') or 'VIP' in str(u.get('sold') or ''): continue
+    sg = []; r = _cl.get(u['id'])
+    if r and (r[2] or r[3]): sg.append(dict(k='contacts', d=None, t='In the contact list of 24 Dec 2026' + (' with a tenant' if r[2] and r[2] != r[1] else '')))
+    for t in tx:
+        if t.get('unit') == u['id'] and t['inc'] > 0 and t['cat'] in ('LPG gas & gas card', 'Car sticker & charging card', 'Car sticker', 'Service fee', 'Electricity'):
+            sg.append(dict(k='pay', d=t['date'], t=f"{t['cat']} {t['inc']:,} on {t['date']}" + (f" (receipt {t['receipt']})" if t.get('receipt') else ''))); 
+    if any(x['times'] for x in u.get('gas', [])): sg.append(dict(k='gas', d=min(x['opened'] for x in u['gas']), t='Gas card recharged (Zenner)'))
+    if any(s0['unit'] == u['id'] for s0 in stickers): sg.append(dict(k='sticker', d=None, t='Car in the sticker form'))
+    if sg: u['signs'] = sg
 data = dict(config=config, units=units, transactions=tx, meter=meter, colour=colour,
             stickers=stickers, feeChecks=feeChecks, missing=missing, oldDebt=oldDebt, biz=biz, cGreen=cGreen, smart=smart)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()

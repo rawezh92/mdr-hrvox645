@@ -1128,6 +1128,7 @@ function build() {
     }
     u.gasUse = gasModel(u);
     // fees are charged from the security clearance (Asayish) date; the Received Date column is that date (Rawezh, 9 Dec 2026)
+    if (u.signs) u.issues.push({kind:'Signs of living, to confirm', text:t('Counted as empty (no fee), but: {x}.', {x:u.signs.map(x => t(x.t)).join('; ')})});
     if (u.lived && !u.vip && !u.handover && u.building !== 'G') u.issues.push({kind:'No security clearance date', text:t('Lived in, but no security clearance (Asayish) date is on file. Fees start at the building start month until the date is known.')});
     u.paidTotal = u.tx.reduce((a, t) => a + (t.inc || 0) - (t.dir === 'Out' && UNIT_CATS.includes(t.cat) ? 0 : 0), 0);
     u.last = u.tx.filter(t => t.inc).map(t => t.date).filter(Boolean).sort().pop() || null;
@@ -1832,7 +1833,7 @@ function dashboard(v) {
     <div class="card kpi"><div class="label">Service fee collection</div><div class="value">${pct(rate)}</div><div class="sub">${t('{a} of {b} apartment-months paid, to {m}', {a:paidMonths, b:dueMonths, m:mLabel(M.dueThrough)})}</div><div class="bar"><i style="width:${(rate*100)||0}%"></i></div></div>
     <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Service fees owed</div><div class="value" style="color:var(--bad-text)">${fmtK(svcOwed)}<small>IQD</small></div><div class="sub">${t('{n} apartments · after the August, September and October discounts', {n:billable.filter(u => u.svcOwed > 0).length})}${(w => w.length ? '<br>' + t('Not included: {x} IQD not charged to {n} VIP apartments', {x:fmt(w.reduce((a, u) => a + u.svcWaived, 0)), n:w.length}) : '')(M.unitList.filter(u => u.svcWaived > 0))}</div></a>
     <a class="card kpi" href="#/units" style="text-decoration:none;color:inherit"><div class="label">Electricity owed</div><div class="value" style="color:var(--bad-text)">${fmtK(elecOwed + bizOwed)}<small>IQD</small></div><div class="sub">${t('Building B {b} · Building C {c} · Business area {z}', {b:fmtK(elB), c:fmtK(elC), z:fmtK(bizOwed)})}<br>${t('{n} apartments · unpaid meter bills June–November, plus unpaid old debt from before June', {n:elecOwers})}</div></a>
-    <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}</div></div>
+    <div class="card kpi"><div class="label">Apartments lived in</div><div class="value">${lived}</div><div class="sub">${t('of {a} sold, {b} in B and C', {a:sold, b:M.unitList.length})}${M.unitList.some(u => u.signs) ? `<br><a href="#/units" onclick="sessionStorage.setItem('st_ustat','signs')">${t('+{n} new signs of living, to confirm', {n:M.unitList.filter(u => u.signs).length})}</a>` : ''}</div></div>
   </div>`));
 
   const g = h(`<div class="grid cols-2">
@@ -1887,12 +1888,13 @@ function dashboard(v) {
 /* ---------------- apartments list ---------------- */
 function unitsView(v) {
   const st = S.units;
+  try { const q0 = sessionStorage.getItem('st_ustat'); if (q0) { st.status = q0; sessionStorage.removeItem('st_ustat'); } } catch {}
   v.append(h(`<div class="head"><div><h1>Apartments</h1><p>Service fees owed are counted from each apartment's fee start, after the August, September and October discounts. Electricity owed is unpaid meter bills.</p></div><div class="toolbar" id="tb"></div></div>`));
   const tb = $('#tb', v);
   const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search apartment, name, phone'; q.className = 'search'; q.value = st.q; q.setAttribute('aria-label', 'Search apartments');
   tb.append(q, seg([['all',t('All')],['B','B'],['C','C']], st.b, b => { st.b = b; render(); }));
   const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Filter');
-  sel.innerHTML = [['all','Every apartment'],['lived','Lived in'],['owes','Owes money'],['svc','Owes service fee'],['elec','Owes electricity'],['issues','Has issues'],['empty','Sold, no sign of living'],['nophone','Lived in, no phone']].map(([a, b]) => `<option value="${a}" ${st.status === a ? 'selected' : ''}>${b}</option>`).join('');
+  sel.innerHTML = [['all','Every apartment'],['lived','Lived in'],['owes','Owes money'],['svc','Owes service fee'],['elec','Owes electricity'],['issues','Has issues'],['signs','Signs of living, to confirm'],['empty','Sold, no sign of living'],['nophone','Lived in, no phone']].map(([a, b]) => `<option value="${a}" ${st.status === a ? 'selected' : ''}>${b}</option>`).join('');
   sel.onchange = () => { st.status = sel.value; draw(); };
   tb.append(sel, dueSelect());
   const card = h(`<div class="card flush"><div class="tbl-wrap" id="tw"></div></div>`); v.append(card);
@@ -1905,7 +1907,7 @@ function unitsView(v) {
       if (s && ![u.id, u.resident, u.phone].some(x => x && String(x).toLowerCase().includes(s))) return false;
       switch (st.status) {
         case 'lived': return u.lived; case 'owes': return u.owed > 0; case 'svc': return u.svcOwed > 0; case 'elec': return u.elecBal > 0;
-        case 'issues': return u.issues.length > 0; case 'empty': return u.sold === 'Yes' && !u.lived; case 'nophone': return u.lived && !u.phone;
+        case 'issues': return u.issues.length > 0; case 'signs': return !!u.signs; case 'empty': return u.sold === 'Yes' && !u.lived && !u.signs; case 'nophone': return u.lived && !u.phone;
       }
       return true;
     });
