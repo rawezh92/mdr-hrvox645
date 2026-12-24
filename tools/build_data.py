@@ -105,6 +105,17 @@ for cf in [f for f in CONTACTS if os.path.exists(f)]:
             u['phone'] = new
         elif ph and not ok: u['phoneList'] = ph
         if CN.get(r[0], {}).get('check'): u['contactCheck'] = CN[r[0]]['check']
+# Residents who moved to another apartment (Rawezh, 24 Dec 2026). The old apartment keeps its history and what it owes;
+# the new one shows the same resident. No fee start in the new one until it is decided (nothing charged by guess).
+MOVED = {'B1807': dict(to='B1707', said='Rawezh, 24 Dec 2026', when='about 13 Dec 2026 (moving cost paid 13 Dec, cash out receipt 286)')}
+UM = {u['id']: u for u in units}
+for frm, m in MOVED.items():
+    A, B = UM[frm], UM[m['to']]
+    for k in ('resident', 'tenant', 'phone', 'phoneOld', 'ownerTenant', 'nationality', 'single'):
+        if A.get(k) and not B.get(k): B[k] = A[k]
+    B.update(inhabited='Yes', feeStart=None, evidence=f"Resident moved here from {frm} ({m['said']})")
+    A['movedTo'] = dict(unit=m['to'], said=m['said'], when=m['when'])
+    B['movedFrom'] = dict(unit=frm, said=m['said'], when=m['when'])
 
 # ---- cash book ledger
 tx = []
@@ -160,6 +171,9 @@ config = dict(
         'B1501': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
         'B2401': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
         'C2004': {'type':'free', 'reason':'Owner / manager (VIP in sales list)'},
+        # Fee waiver not decided yet (Rawezh, 24 Dec 2026): nothing forgiven, only shown to staff
+        'B1807': {'type':'pending', 'reason':'Moved to B1707 because the apartment had issues; service fee waiver not decided yet (Rawezh, 24 Dec 2026)'},
+        'B1707': {'type':'pending', 'reason':'Resident moved here from B1807 because that apartment had issues; service fee waiver not decided yet (Rawezh, 24 Dec 2026)'},
         # B308 and B408 had Shekh Mahmud's discount until November 2026; full fee from December (Rawezh, 4 Dec 2026)
     },
 )

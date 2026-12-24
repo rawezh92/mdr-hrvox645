@@ -1558,7 +1558,7 @@ async function statementView(code) {
     box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Time')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
       <select class="lang-pick" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select></div>
       <h1>${t('Statement for {u}', {u:st.unit})}</h1><p class="muted rtl">${esc(st.resident || '')} · ${t('As of {d}', {d:st.asof})}</p>
-      ${st.special ? `<div class="msg ${st.special.type === 'free' ? 'info' : 'warn'}"><b>${t(st.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(st.special.reason))}</div>` : ''}
+      ${st.special && st.special.type !== 'pending' ? `<div class="msg ${st.special.type === 'free' ? 'info' : 'warn'}"><b>${t(st.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(st.special.reason))}</div>` : ''}
       <div class="card kpi" style="margin:14px 0"><div class="label">${t('Amount due')}</div><div class="value" style="color:${total ? 'var(--bad-text)' : 'var(--good-text)'}">${total ? fmt(total) + '<small>' + t('IQD') + '</small>' : t('Nothing is owed. Thank you.')}</div>
         ${total ? `<div class="sub">${t('Service fee')}: ${fmt(st.svcOwed)} · ${t('Electricity')}: ${fmt(st.elOwed)}</div>` : ''}</div>
       <div class="card flush"><div class="tbl-wrap"><table><thead><tr><th>${t('Month')}</th><th class="n">${t('Service fee')}</th><th class="n">${t('Electricity')}</th></tr></thead>
@@ -1721,7 +1721,7 @@ function quickFind(q) {
     list.innerHTML = hits.length ? hits.map((u, i) => {
       if (u.biz) return `<a href="#/biz/${encodeURIComponent(u.biz.key)}" role="option" data-i="${i}" class="${i === sel ? 'on' : ''}"><b>${esc([...u.biz.shops].join(', '))}</b><span class="who"><span>${esc(u.biz.owner || '—')}</span><small>${t('Business area')}</small></span>${u.biz.owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(u.biz.owed)})}</span>` : `<span class="pill good">${t('Paid up')}</span>`}</a>`;
       const owed = (u.billable ? u.svcOwed : 0) + Math.max(0, u.elecBal);
-      const tag = u.special ? `<span class="pill info">${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}</span>` : owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(owed)})}</span>` : u.lived ? `<span class="pill good">${t('Paid up')}</span>` : `<span class="pill">${t('Not lived in')}</span>`;
+      const tag = u.special && u.special.type !== 'pending' ? `<span class="pill info">${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}</span>` : owed > 0 ? `<span class="pill bad">${t('Owes {x}', {x:fmt(owed)})}</span>` : u.lived ? `<span class="pill good">${t('Paid up')}</span>` : `<span class="pill">${t('Not lived in')}</span>`;
       return `<a href="#/unit/${u.id}" role="option" data-i="${i}" class="${i === sel ? 'on' : ''}"><b>${u.id}</b><span class="who"><span class="rtl">${esc(u.resident || '—')}</span><small>${esc(u.phone || '')}${u.stickers.length ? ' · ' + esc(u.stickers.map(s => s.plate).filter(Boolean).join(', ')) : ''}</small></span>${tag}</a>`;
     }).join('') : `<div class="empty">${t('No apartment matches.')}</div>`;
     list.hidden = false; inp.setAttribute('aria-expanded', 'true');
@@ -1935,7 +1935,7 @@ function unitView(v, id) {
   v.append(h(`<div class="head"><div><a href="#/units" class="small">← Apartments</a><h1 style="margin-top:4px">${u.id} <span class="rtl" style="font-weight:500;color:var(--text-2)">${esc(u.resident || '')}</span></h1>
     <p>${t('Floor {f}', {f:u.floor ?? '?'})} · ${u.size ? u.size + ' ' + t('m²') : t('size unknown')} · ${u.fee ? t('fee {x} IQD/month', {x:fmt(u.fee)}) : t('no fee set')}${u.vip ? ' · ' + t('VIP, no service fee') : ''}</p></div>
     <div class="toolbar">${ME && ME.role === 'admin' ? '<button class="btn sm" id="shareBtn" type="button">' + t('Share link') + '</button>' : ''}${i > 0 ? `<a class="btn sm" href="#/unit/${ids[i-1]}">← ${ids[i-1]}</a>` : ''}${i < ids.length - 1 ? `<a class="btn sm" href="#/unit/${ids[i+1]}">${ids[i+1]} →</a>` : ''}<a class="btn primary sm" href="#/entry/${u.id}">Record payment</a></div></div>`));
-  if (u.special) v.append(h(`<div class="msg ${u.special.type === 'free' ? 'info' : 'warn'}" style="margin-bottom:14px"><b>${t(u.special.type === 'free' ? 'Not charged' : 'Special arrangement')}:</b> ${esc(t(u.special.reason))}</div>`));
+  if (u.special) v.append(h(`<div class="msg ${u.special.type === 'free' ? 'info' : 'warn'}" style="margin-bottom:14px"><b>${t(u.special.type === 'free' ? 'Not charged' : u.special.type === 'pending' ? 'Not decided yet' : 'Special arrangement')}:</b> ${esc(t(u.special.reason))}</div>`));
   v.append(h('<div id="shareBox"></div>'));
   const sb = $('#shareBtn', v);
   if (sb) sb.onclick = async () => {
@@ -1965,6 +1965,8 @@ function unitView(v, id) {
       ${u.owner ? `<dt>${t('Owner (sale list)')}</dt><dd class="rtl">${esc(u.owner)}</dd>` : ''}
       ${u.phoneOld || u.phoneList ? `<dt>${t('Other phone')}</dt><dd>${u.phoneOld ? `<a href="tel:+964${esc(String(u.phoneOld).replace(/^0/, ''))}">${esc(u.phoneOld)}</a> <span class="faint small">${t('older')}</span>` : ''}${u.phoneList ? ` ${esc(u.phoneList)} <span class="faint small">${t('incomplete, from the contact list')}</span>` : ''}</dd>` : ''}
       ${u.gasInfo ? `<dt>${t('Gas card (Zenner)')}</dt><dd>${t('card bought {d}', {d:u.gasInfo.opened})} · ${t('{n} recharges', {n:u.gasInfo.n})}${u.gasInfo.m3 ? ' · ' + t('{m} m³ in total', {m:fmt1(u.gasInfo.m3)}) : ''}<br><span class="small faint">${t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:esc(u.gas.map(g => g.name).join(', '))})}</span>${u.gasInfo.miss.length ? `<br><span class="small" style="color:var(--bad-text)">${t('Not in the cash book')}: ${esc(u.gasInfo.list(u.gasInfo.miss))}</span>` : ''}</dd>` : ''}
+      ${u.movedTo ? `<dt>${t('Moved')}</dt><dd>${t('Moved to {u}', {u:esc(u.movedTo.unit)})} · <span class="small muted">${esc(t(u.movedTo.when))} (${esc(u.movedTo.said)})</span></dd>` : ''}
+      ${u.movedFrom ? `<dt>${t('Moved')}</dt><dd>${t('Moved here from {u}', {u:esc(u.movedFrom.unit)})} · <span class="small muted">${esc(t(u.movedFrom.when))} (${esc(u.movedFrom.said)})</span></dd>` : ''}
       ${u.contactCheck ? `<dt>${t('Contact list')}</dt><dd class="small">${esc(u.contactCheck)}</dd>` : ''}
       <dt>Nationality</dt><dd class="rtl">${esc(u.nationality || '—')}</dd>
       <dt>Sold</dt><dd>${esc(t(u.sold || '—'))}</dd><dt>Security clearance (Asayish)</dt><dd>${u.handover ? esc(u.handover) : '—'}${u.dateNote ? `<br><span class="small faint">${esc(u.dateNote)}</span>` : ''}</dd>
