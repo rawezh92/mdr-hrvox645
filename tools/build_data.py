@@ -515,6 +515,25 @@ if os.path.exists(ZEN):
     if os.path.exists(ZR):
         for k, v in json.load(open(ZR)).items():
             if k in UZ: UZ[k]['gasRech'] = v
+        # gas lines with no amount in the cash book: worked out from the Zenner recharge of the same apartment (within 3 days) at the price
+        # of that day, plus 40,000 when the line also names a card (Rawezh, 24 Dec 2026: "there must be the money")
+        LPGP = [('2000-01-01', 4000), ('2026-07-01', 6000), ('2026-11-29', 7000), ('2026-12-12', 5000)]
+        for t in tx:
+            if t.get('cat') != 'LPG gas & gas card' or t['inc'] or not str(t.get('dir', '')).startswith('In') or t.get('unit') not in UZ or not t.get('date'): continue
+            day = datetime.date.fromisoformat(t['date']); best = None
+            for r in UZ[t['unit']].get('gasRech', []):
+                dd_ = abs((datetime.date.fromisoformat(r['d']) - day).days)
+                if r.get('st') == 'missing' and r.get('m3') and dd_ <= 3 and (best is None or dd_ < best[0]): best = (dd_, r)
+            if not best: continue
+            r = best[1]; p = [x for d0, x in LPGP if r['d'] >= d0][-1]; card = bool(re.search(r'card|kart', t['desc'], re.I))
+            t.update(inc=r['m3'] * p + (40000 if card else 0), dir='In', desc=f"{t['desc']} [{r['m3']}M]",
+                     flags=f"AMOUNT INFERRED; worked out from the Zenner recharge of {r['d']} ({r['m3']} m³ × {p:,}" + (' + gas card 40,000' if card else '') + ')')
+            r['st'] = 'cash'
+        for t in tx:   # quantity written in the text, no amount: "2 M LPG BO B 208"
+            m_ = re.match(r'\s*(\d+(?:\.\d+)?)\s*M\s*LPG', t.get('desc') or '', re.I)
+            if t.get('cat') == 'LPG gas & gas card' and not t['inc'] and m_ and t.get('unit') and t.get('date'):
+                q = float(m_.group(1)); p = [x for d0, x in LPGP if t['date'] >= d0][-1]
+                t.update(inc=round(q * p), dir='In', flags='; '.join(f for f in (t.get('flags'), f'AMOUNT INFERRED; {q:g} m³ written in the line × {p:,}') if f and 'NO AMOUNT' not in f))
 # discounts agreed per cash book line; the reason stays in the private file, only the amount goes on the site (Rawezh, 9 Dec 2026)
 DISC = os.environ.get('ST_DISCOUNTS', '/mnt/project-files/website/.secrets/discounts.json')
 if os.path.exists(DISC):
