@@ -606,10 +606,10 @@ const isoAdd = (iso, n) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDat
 const isoDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 function gasKpi(u) {
   const gi = u.gasInfo, gu = u.gasUse; if (!gi && !gu) return '';
-  const avg = gu && gu.intervals ? Math.round(((gu.summer + gu.winter) / 2) * 30.4 * 10) / 10 : null;
   const l1 = t('{n} refills', {n:gi ? gi.n : gu.n});
-  const l2 = gu && gu.intervals ? t('About {m} m³ a month on average', {m:fmt1(avg)}) + ' · ' + (gu.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:gu.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:gu.out, p:gu.pm}))
-    : gu ? t('Only one refill so far: not enough to estimate use.') : '';
+  const gm = gasMonth(u);
+  const l0 = gm ? (gm.stale ? `<span class="pill">${t('No recent refill')}</span>` : t('About {m} m³ expected in {mo}', {m:fmt1(Math.round(gm.m3 * 10) / 10), mo:mLabel(gm.m)}) + ` <span class="faint small">(${t('estimate from {s}', {s:t(gm.src)})})</span>`) : '';
+  const l2 = [l0, gu && gu.out ? (gu.late ? `<span class="pill warn">${t('should have run out by {d}: refill not recorded?', {d:gu.out})}</span>` : t('likely to run out around {d} (± {p} days)', {d:gu.out, p:gu.pm})) : ''].filter(Boolean).join(' · ');
   const src = gi ? t('Source: Zenner exports of 9 Dec 2026 · linked by {h} · name in Zenner: {nm}', {h:t(u.gas[0].how || 'name'), nm:u.gas.map(g => g.name).join(', ')}) : t('From {n} refills in the cash book (no Zenner card linked)', {n:gu.n});
   return `<div class="card kpi kpi-wide" title="${esc(src)}"><div class="label">${t('Gas used')} <a class="faint small" href="#/gas">↗</a></div><div class="value">${gi && gi.m3 != null ? fmt1(gi.m3) : '—'}<small>m³</small></div><div class="sub">${l1}${l2 ? '<br>' + l2 : ''}</div></div>`;
 }
@@ -626,7 +626,7 @@ function gasModel(u) {
   const iv = [];
   for (let i = 1; i < ev.length; i++) { const n = isoDays(ev[i - 1][0], ev[i][0]); if (n >= 3 && n <= 200) iv.push({q:ev[i - 1][1], from:ev[i - 1][0], to:ev[i][0], e:expo(ev[i - 1][0], ev[i][0])}); }
   const use = iv.slice(-4), last = ev[ev.length - 1];
-  if (!use.length) return {n:ev.length, intervals:0, last:last[0], lastM3:last[1], zen};
+  if (!use.length) return {n:ev.length, intervals:0, last:last[0], lastM3:last[1], zen, gaps:iv};
   const base = use.reduce((a, x) => a + x.q, 0) / use.reduce((a, x) => a + x.e, 0);
   let rem = last[1], d = last[0], k = 0;
   while (rem > 0 && k++ < 400) { rem -= base * f(d); d = isoAdd(d, 1); }
@@ -634,7 +634,42 @@ function gasModel(u) {
   const pm = (G.accDays || {})[String(Math.min(3, use.length))] || 10;
   const today = todayISO();
   return {n:ev.length, intervals:use.length, since:use[0].from, last:last[0], lastM3:last[1], base, now:base * f(today), summer:base * Math.min(...G.idx), winter:base * Math.max(...G.idx),
-    out:d, pm, sure, late:isoDays(d, today) > 21, zen};
+    out:d, pm, sure, late:isoDays(d, today) > 21, zen, gaps:iv};
+}
+/* use expected this month (Rawezh, 24 Dec 2026: follow each apartment's pattern): the apartment's last 4 refill gaps blended with
+   the average for its size (weight 40 season-days); an open last refill counts if it lowers the rate; nothing after 120 days. */
+const GAS_W = 40, GAS_STALE = 120;
+function gasExpo(a, b) { const G = D.config.gasSeason; let x = 0; for (let d = a; d < b; d = isoAdd(d, 1)) x += G.idx[+d.slice(5, 7) - 1]; return x; }
+function gasSizeRates() {
+  if (M._gsr) return M._gsr;
+  const today = todayISO(), us = M.unitList.filter(u => u.gasUse);
+  const grp = {}; for (const u of us) { const k = u.size || 'all'; (grp[k] = grp[k] || []).push(u); }
+  const rate = list => { let r = null;
+    const gq = list.reduce((a, u) => a + u.gasUse.gaps.reduce((b, x) => b + x.q, 0), 0), ge = list.reduce((a, u) => a + u.gasUse.gaps.reduce((b, x) => b + x.e, 0), 0);
+    r = ge ? gq / ge : null; if (r == null) return null;
+    for (let i = 0; i < 8; i++) { let q = gq, e = ge;
+      for (const u of list) { const g = u.gasUse; if (isoDays(g.last, today) > GAS_STALE) continue; const se = g._se ?? (g._se = gasExpo(g.last, today)); if (r * se > g.lastM3) { q += g.lastM3; e += se; } }
+      r = q / e; }
+    return r; };
+  const out = {all:rate(us)}; for (const [k, list] of Object.entries(grp)) if (k !== 'all') out[k] = rate(list) ?? out.all;
+  return M._gsr = out;
+}
+function gasMonth(u) {
+  const g = u.gasUse, G = D.config.gasSeason; if (!g || !G || !G.idx) return null;
+  const today = todayISO(); if (isoDays(g.last, today) > GAS_STALE) return {stale:true};
+  const R = gasSizeRates(), sr = R[u.size] ?? R.all; if (sr == null) return null;
+  const use = g.gaps.slice(-4), q = use.reduce((a, x) => a + x.q, 0), e = use.reduce((a, x) => a + x.e, 0);
+  const se = g._se ?? (g._se = gasExpo(g.last, today));
+  const rate = Math.min((q + GAS_W * sr) / (e + GAS_W), (q + g.lastM3 + GAS_W * sr) / (e + se + GAS_W));
+  const m = today.slice(0, 7), dim = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+  return {m, m3:rate * G.idx[+m.slice(5, 7) - 1] * dim, rate, src:use.length >= 3 ? 'own refills' : use.length ? 'own refills and similar apartments' : 'similar apartments'};
+}
+function gasRefine() {   // run-out date from the blended rate (tested on 197 refills: typical miss 6 days; 15 with no gap yet), 24 Dec 2026
+  const G = D.config.gasSeason; if (!G || !G.idx) return; const today = todayISO();
+  for (const u of M.unitList) { const g = u.gasUse, gm = gasMonth(u); if (!g || !gm || gm.stale) continue;
+    let rem = g.lastM3, d = g.last, k = 0; while (rem > 0 && k++ < 400) { rem -= gm.rate * G.idx[+d.slice(5, 7) - 1]; d = isoAdd(d, 1); }
+    Object.assign(g, {base:gm.rate, now:gm.rate * G.idx[+today.slice(5, 7) - 1], summer:gm.rate * Math.min(...G.idx), winter:gm.rate * Math.max(...G.idx), out:d, pm:g.intervals ? 6 : 15,
+      sure:g.intervals >= 3 ? 'good' : g.intervals ? 'fair' : 'rough', late:isoDays(d, today) > 21, month:gm}); }
 }
 function nextFriday(iso) { const wd = new Date(iso + 'T12:00:00Z').getUTCDay(); return isoAdd(iso, (5 - wd + 7) % 7); }
 function gasSoonList() {   // apartments with an estimate, sorted by run-out date
@@ -642,7 +677,7 @@ function gasSoonList() {   // apartments with an estimate, sorted by run-out dat
 }
 function fridayList() {   // likely to run out on the coming Friday (office closed): remind them on Thursday
   const fr = nextFriday(todayISO());
-  return {fr, list:gasSoonList().filter(x => x.g.sure !== 'rough' && !x.g.late && isoDays(x.g.out, fr) <= x.g.pm && isoDays(fr, x.g.out) <= x.g.pm && x.g.out >= isoAdd(todayISO(), -3))
+  return {fr, list:gasSoonList().filter(x => x.g.intervals > 0 && !x.g.late && isoDays(x.g.out, fr) <= x.g.pm && isoDays(fr, x.g.out) <= x.g.pm && x.g.out >= isoAdd(todayISO(), -3))
     .sort((a, b) => Math.abs(isoDays(a.g.out, fr)) - Math.abs(isoDays(b.g.out, fr)))};
 }
 function gasWaText(u, fr) {
@@ -660,7 +695,7 @@ function gasView(v) {
   const head = `<thead><tr><th>${t('Apt')}</th><th>${t('Resident')}</th><th>${t('Likely to run out')}</th><th class="n">${t('m³ per day now')}</th><th>${t('Last refill')}</th><th>${t('How sure')}</th><th>${t('Contact')}</th></tr></thead>`;
   const rows = W === 'soon' ? list : W === 'late' ? all.filter(x => x.g.late) : all.filter(x => !x.g.late);
   v.append(h(`<div class="grid kpis cols-3"><div class="card kpi"><div class="label">${t('May run out on Friday {d}', {d:fr})}</div><div class="value">${list.length}</div><div class="sub">${t('remind them on Thursday {d}', {d:isoAdd(fr, -1)})}</div></div>
-    <div class="card kpi"><div class="label">${t('Apartments with an estimate')}</div><div class="value">${all.length}</div><div class="sub">${t('at least two refills')}</div></div>
+    <div class="card kpi"><div class="label">${t('Apartments with an estimate')}</div><div class="value">${all.length}</div><div class="sub">${t('{n} with only one refill (estimate from similar apartments)', {n:all.filter(x => !x.g.intervals).length})}</div></div>
     <div class="card kpi"><div class="label">${t('Should have run out')}</div><div class="value">${all.filter(x => x.g.late).length}</div><div class="sub">${t('3 weeks past the estimate: refill not recorded, away, or another card')}</div></div></div>`));
   v.append(h(rows.length ? `<div class="card flush" style="margin-top:14px"><div class="tbl-wrap"><table class="fu">${head}<tbody>${rows.map(x => row(x, W === 'soon')).join('')}</tbody></table></div></div>` : `<p class="muted" style="margin-top:14px">${t('Nobody here.')}</p>`));
   v.append(h(`<p class="note small">${t('How it works: the gas bought at one refill is taken as used up by the next refill, and the last 4 refill gaps are averaged after adjusting for the month. People often refill before the card is empty, so the real run-out is usually a little later. "Good" = 3 or more gaps, "fair" = 2; one gap is too rough for the Friday list. ± is the typical error when this was tested on past refills. Refills before the security clearance date are not used. Source: {s}; refills typed in the cash book after {d} are added.', {s:esc(G.source || 'Zenner'), d:D.config.zennerAsOf || ''})}</p>
@@ -1420,6 +1455,7 @@ function build() {
     if (t.exp) { o.exp += t.exp; o.expCat[t.cat] = (o.expCat[t.cat] || 0) + t.exp; }
   }
   M = {tx, units, months, lastM, dueThrough, byMonth, unitList:[...units.values()]};
+  gasRefine();
   M.issueCount = countIssues();
 }
 function countIssues() {
