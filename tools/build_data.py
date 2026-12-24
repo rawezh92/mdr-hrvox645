@@ -86,9 +86,14 @@ for k, v in CN.items():   # resident typed under the wrong apartment in the old 
         for f in ('resident', 'phone', 'ownerTenant'): UB[k].pop(f, None)
         UB[k]['inhabited'] = 'No'; UB[k]['feeStart'] = None; UB[k]['evidence'] = 'duplicate line in the old resident list'
         UB[k]['contactCheck'] = v.get('check')
+# Hawder is C2303; the contact list still writes C2403, which does not exist (Rawezh, 9 Dec 2026)
+CMOVE = {'C2403': 'C2303'}
 for cf in [f for f in CONTACTS if os.path.exists(f)]:
     for r in openpyxl.load_workbook(cf, data_only=True).active.iter_rows(min_row=2, values_only=True):
-        if not r[0] or r[0] not in UB: continue
+        if not r[0]: continue
+        r = list(r); r[0] = str(r[0]).strip().upper(); r[0] = CMOVE.get(r[0], r[0])
+        if isinstance(r[3], (int, float)): r[3] = '0' + str(int(r[3]))   # typed as a number, leading 0 lost
+        if r[0] not in UB: continue
         if CN.get(r[0], {}).get('skip'): UB[r[0]]['contactCheck'] = CN[r[0]]['check']; continue
         u = UB[r[0]]; owner, tenant, ph = r[1], r[2], str(r[3] or '').strip()
         if owner: u['owner'] = owner
@@ -149,6 +154,15 @@ for r in rows('Building B check', 2):
 
 stickers = [dict(unit=s(r[0]), code=s(r[1]), plate=s(r[2]), owner=s(r[3]), doc=s(r[4]), car=s(r[5]),
                  date=d(r[6]), flags=s(r[8])) for r in rows('Car stickers', 2)]
+# Since 24 Dec 2026 the sticker form itself is read (Rawezh sends it updated): apartment typed as "B 504", "C2403" and so on
+STICK = os.environ.get('ST_STICKERS', '/mnt/project-files/Files/sticker form.xlsx')
+if os.path.exists(STICK):
+    stickers = []
+    for r in openpyxl.load_workbook(STICK, data_only=True)['tower B'].iter_rows(min_row=2, values_only=True):
+        if not any(r[:6]): continue
+        raw = s(r[0]) or ''; u = re.sub(r'\s+', '', raw).upper(); u = CMOVE.get(u, u)
+        fl = None if re.fullmatch(r'[BC]\d+', u) and u in UB else ('apartment not written' if not raw else 'villa' if re.match(r'V', u) else f'apartment "{raw}" is not on the list')
+        stickers.append(dict(unit=u if re.fullmatch(r'[BC]\d+', u) else raw or None, code=s(r[1]), plate=s(r[2]), owner=s(r[3]), doc=s(r[4]), car=s(r[5]), date=d(r[6]), flags=fl))
 feeChecks = [dict(source=s(r[0]), unit=s(r[1]), months=s(r[2]), feeWritten=n(r[3]), tableFee=n(r[4]),
                   paid=n(r[5]), tableAmount=n(r[6]), diff=n(r[7]), note=s(r[8]))
              for r in rows('Fee checks', 3) if r[1]]
@@ -291,7 +305,7 @@ MANUAL = [
 DEC = os.environ.get('ST_DEC', '/mnt/project-files/master/December 2026 - Cash In Out.xlsx')
 # rows already on the site (typed there, or given in chat on 5 Dec): sheet -> receipt numbers
 DEC_BOOK = []   # 'unit:receipt' of site entries that the December cash sheet also has
-DEC_SKIP = {'Services': {268, 283, 425}, 'Electricity': {268, 273, 278, 281, 285, 254, 426}, 'LPG': {424}}   # 424-426: B708 of 16 Dec, already recorded by the manager (with write-offs)
+DEC_SKIP = {'Services': {268, 283, 425, 449}, 'Electricity': {268, 273, 278, 281, 285, 254, 426}, 'LPG': {424}}   # 424-426: B708 of 16 Dec, already recorded by the manager (with write-offs)
 # notes for rows whose amount differs from the price list or the bills (flagged to Rawezh, 8 Dec 2026; amounts kept as written)
 DEC_NOTE = {
     ('Services', 'B2005'): 'Changing the door lock (filed under service fees in the sheet).',
@@ -311,6 +325,11 @@ DEC_NOTE = {
     ('LPG', None, 423): 'No apartment on the sheet, only the name Muhammed. To check.',
     ('LPG', 'C408', 401): 'Written as 4 m³; 25,000 is 5 m³ at 5,000 (Rawezh, 15 Dec 2026).',
     ('Others', 'B1203', 414): 'Receipt 414 was 49,000 for 2 car stickers and the entrance cards; the note said 4 cards, Rawezh (15 Dec 2026): probably 3 cards (9,000).',
+    # copy (4) of 24 Dec 2026
+    ('LPG', 'C701', 456): '48,000 = 4 m³ today (20,000) + the 4 m³ of 13 Dec that was not paid, charged at 7,000 per m³ (28,000). The price from 12 Dec is 5,000, so 8,000 more than the price list. To check.',
+    ('LPG', None, 465): 'No apartment on the sheet, only the name Ali Dler Xalid. To check.',
+    ('LPG', 'C2009', 446): 'New gas card 40,000 plus 10,000 for installation.',
+    ('Services', 'C404', 483): 'December fee paid in advance.',
     ('Electricity', 'B305', 387): 'The same payment was also written with receipt 378 (377 is the service fee, so 378 is probably the real number; 387 is also B2108 on 9 Dec).',
 }
 DEC_CHARGES = []   # lines marked "not paid" in the cash sheet: owed, not cash in
@@ -332,7 +351,7 @@ def dec_rows():
                 c = 'Office, equipment & supplies' if 'سپلیت' in str(what or '') else CAT_OUT.get(cat) or ('Wages & staff' if 'موکافەئە' in str(note or '') or 'dinner' in str(what or '').lower() or 'خواردن' in str(what or '') else 'Cleaning & laundry' if 'clean' in str(what or '').lower() else 'Fuel & transport' if 'Delivery' in str(what or '') else 'Other (check)')
                 if c == 'Other (check)':   # categories first seen in the merged sheet of 15 Dec 2026
                     w_ = f'{what or ""} {to or ""} {cat or ""} {note or ""}'
-                    c = ('Garden & landscaping' if re.search(r'باخچە|حدیقە|حديقة|garden|jcb|دار', w_, re.I) else 'Cleaning & laundry' if 'سەرچەف' in w_
+                    c = ('Garden & landscaping' if re.search(r'باخچە|حدیقە|حديقة|garden|jcb|دار', w_, re.I) else 'Cleaning & laundry' if re.search(r'سەرچەف|wash', w_, re.I)
                          else 'LPG gas & gas card' if 'unigas' in w_.lower() else 'Wages & staff' if re.search(r'workers|krekar|reward', w_, re.I)
                          else 'Office, equipment & supplies' if re.search(r'supplies|buy|internet|ftth', w_, re.I) else 'Other (check)')
                 out.append(dict(unit=None, date=date, cat=c, dir='Out', inc=0, exp=amt, receipt=str(rec) if rec else None, by=by or 'Rawezh', party=to,
@@ -413,6 +432,7 @@ config['charges'] += DEC_CHARGES
 # cash-sheet lines corrected after they were uploaded (Rawezh, 15 Dec 2026): the old website copy is hidden, the corrected line counts
 config['decReplaced'] = ['chat:C903:LPG gas & gas card:102:2026-12-07:280:0', 'chat:B2203:LPG gas & gas card:25000:2026-12-15:412:0',
     'chat:B1203:Car sticker:49000:2026-12-15:414:0', 'chat:B205:Service fee:51000:2026-12-06:297:0', 'chat:B1304:Service fee:135000:2026-12-16',
+    'chat:C2003:LPG gas & gas card:10000:2026-12-18',   # receipt 442 given in the copy of 24 Dec 2026
     'chat:null:Wages & staff:0:2026-12-18',   # Qandil's December rent: first recorded on 18 Dec, paid on 12 Dec (receipt 272)
     # gas card + LPG lines joined into one 'New gas card + LPG' line (Rawezh, 18 Dec 2026)
     'chat:B2104:LPG gas & gas card:40000:2026-12-02:256:0',
