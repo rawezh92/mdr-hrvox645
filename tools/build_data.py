@@ -32,14 +32,19 @@ def n(v):
     if v is None or v == '': return None
     try: return round(float(v), 2) if not float(v).is_integer() else int(float(v))
     except Exception: return None
-def mkey(m):  # 'Aug' -> '2026-08'
-    return f'{YEAR}-{MON[m]:02d}' if m in MON else None
-def months_list(txt):
+def near_ym(mo, ref=None):   # month number -> 'YYYY-MM' in the year closest to the reference date (no fixed year, 25 Dec 2026)
+    if not ref: return f'{YEAR + (1 if mo < 6 else 0)}-{mo:02d}'   # the project started in June 2026: Jan-May belong to 2027
+    y0, m0 = int(ref[:4]), int(ref[5:7])
+    y = min((y0 - 1, y0, y0 + 1), key=lambda y: abs((y * 12 + mo) - (y0 * 12 + m0)))
+    return f'{y}-{mo:02d}'
+def mkey(m, ref=None):  # 'Aug' -> '2026-08'
+    return near_ym(MON[m], ref) if m in MON else None
+def months_list(txt, ref=None):
     if not txt: return []
     out = []
     for p in re.split(r'[,\s+]+', str(txt)):
-        if p.isdigit() and 1 <= int(p) <= 12: out.append(f'{YEAR}-{int(p):02d}')
-        elif p[:3] in MON: out.append(mkey(p[:3]))
+        if p.isdigit() and 1 <= int(p) <= 12: out.append(near_ym(int(p), ref))
+        elif p[:3] in MON: out.append(mkey(p[:3], ref))
     return out
 
 wb = openpyxl.load_workbook(SRC, data_only=True)
@@ -128,7 +133,7 @@ for r in rows('Transactions', 2):
     (i, dt, bm, sh, srow, no, rec, desc, note, cat, dr, inc, exp, bld, unit, mc, fl) = r[:17]
     tx.append(dict(id=i, date=d(dt), month=mkey(bm) if bm else None, sheet=s(sh), row=n(srow), no=s(no),
         receipt=s(rec), desc=s(desc) or '', note=s(note), cat=cat, dir=s(dr),
-        inc=n(inc) or 0, exp=n(exp) or 0, unit=s(unit), months=months_list(mc),
+        inc=n(inc) or 0, exp=n(exp) or 0, unit=s(unit), months=months_list(mc, d(dt)),
         allMonths=(mc == 'all months up to payment'), flags=s(fl)))
 
 # ---- meter readings / electricity bills
@@ -340,12 +345,12 @@ def dec_rows():
     wb = openpyxl.load_workbook(DEC, data_only=True); out = []
     def ms(v):
         v = str(v or '').replace(' ', '')
-        return [f'2026-{int(x):02d}' for x in v.split('+') if x.isdigit()] if re.fullmatch(r'[\d+]+', v) else []
+        return [near_ym(int(x), ms.ref) for x in v.split('+') if x.isdigit() and 1 <= int(x) <= 12] if re.fullmatch(r'[\d+]+', v) else []
     for sheet in ('Services', 'LPG', 'Electricity', 'Others', 'Cash out'):
         if sheet not in wb.sheetnames: continue
         for r in wb[sheet].iter_rows(min_row=5, values_only=True):
             if not isinstance(r[1], datetime.datetime): continue
-            date = r[1].date().isoformat()
+            date = r[1].date().isoformat(); ms.ref = date
             if sheet == 'Cash out':
                 what, to, cat, amt, rec, by, note = r[2], r[3], r[4], r[5], r[6], r[7], r[8]
                 if not amt: continue
@@ -429,6 +434,8 @@ config['charges'] = [
     dict(unit='B1304', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='کاک هۆگر', by='Rawezh'),
     dict(unit='B901', date='2026-12-05', at='2026-12-05T17:39:00+03:00', cat='Entrance smart card', item='entryCard', qty=2, amount=6000, who='ماریا', by='Rawezh'),
 ]
+# electricity receipts that paid less than the ticked months: kept as paid until Rawezh checks them (25 Dec 2026); new ones show as part paid
+config['elecPartKeep'] = ['B208:144', 'B302:227', 'B1207:385', 'C303:454']
 config['charges'] += DEC_CHARGES
 for c in config['charges']:   # C701's unpaid 4 m³ (sheet 13 Dec, receipt 235) was at the old price of 7,000 per m³: 28,000, paid with receipt 456 on 20 Dec (Rawezh, 24 Dec 2026)
     if c['unit'] == 'C701' and c['date'] == '2026-12-13' and c['amount'] == 20000:

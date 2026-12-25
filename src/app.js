@@ -40,6 +40,7 @@ function applyLang() {
   document.querySelectorAll('.lang-pick').forEach(s => { s.value = LANG; });
   trNode(document.body);
 }
+const nearYM = (mo, ref) => { const y0 = +ref.slice(0,4) || new Date().getFullYear(), m0 = +ref.slice(5,7) || 1; const y = [y0 - 1, y0, y0 + 1].sort((a, b) => Math.abs(a*12 + mo - y0*12 - m0) - Math.abs(b*12 + mo - y0*12 - m0))[0]; return `${y}-${String(mo).padStart(2,'0')}`; };
 const addM = (k, n) => { let y = +k.slice(0,4), m = +k.slice(5,7) - 1 + n; y += Math.floor(m/12); m = ((m%12)+12)%12; return `${y}-${String(m+1).padStart(2,'0')}`; };
 const mRange = (a, b) => { const o = []; for (let k = a; k <= b; k = addM(k, 1)) o.push(k); return o; };
 const TZ = 'Asia/Baghdad';   // all times on the site are Baghdad / Erbil time, whatever the computer is set to (Rawezh, 5 Dec 2026)
@@ -233,6 +234,11 @@ const atTxt = x => new Date(x).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-IQ',
 let ADJ = [];   // the manager's decisions on owed months (forgive, or charge only some days), kept online with the entries (Rawezh, 16 Dec 2026)
 let SYNC_STATE = SYNC ? 'connecting' : 'local';
 const entries = () => ENTRIES.slice();
+/* "Clear after copying" only marks entries as copied into the cash book; they keep counting in every total (25 Dec 2026).
+   The mark is saved online (kind 'copied') so every device hides the same entries from the to-copy list. */
+let COPIED = new Set(store.get('st_copied', []));
+const eKeys = e => [e.cid, e._rid, e.saved].filter(Boolean).map(String);
+const pending = () => ENTRIES.filter(e => !eKeys(e).some(k => COPIED.has(k)));
 const persist = () => store.set('st_entries', ENTRIES);
 function saveEntries(next) {
   const keep = new Set(next), gone = ENTRIES.filter(e => !keep.has(e) && e._rid);
@@ -265,18 +271,41 @@ async function decRow(r) {
 }
 let syncing = null;
 function syncNow() { if (!SYNC || !EKEY) return Promise.resolve(); return syncing || (syncing = doSync().finally(() => { syncing = null; })); }
+async function getAllRows() {
+  let all = [], from = 0;
+  for (;;) { const r = await fetch(SYNC.url.replace(/\/+$/, '') + '/rest/v1/entries?select=id,iv,payload,created_at,archived&order=created_at.asc,id.asc',
+      {headers:{apikey:SYNC.key, Authorization:'Bearer ' + SYNC.key, Range:`${from}-${from + 999}`}});
+    if (!r.ok) throw new Error(r.status + ' ' + await r.text());
+    const rows = await r.json(); all = all.concat(rows); if (rows.length < 1000) break; from += 1000; }
+  return all;
+}
 async function doSync() {
   const before = JSON.stringify(ENTRIES.map(e => e._rid || e.saved)), adjBefore = ADJ.map(e => e._rid).join();
   try {
     const arch = store.get('st_arch', []);
     if (arch.length) { await api('PATCH', 'entries?id=in.(' + arch.join(',') + ')', {archived:true}); store.set('st_arch', []); }
-    for (const e of ENTRIES.filter(e => !e._rid)) { const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id; }
-    const rows = await api('GET', 'entries?select=id,iv,payload,created_at,archived&order=created_at.asc');
-    const dec = await Promise.all(rows.map(decRow)), remote = dec.filter((e, i) => e && !rows[i].archived);
-    const unreadable = dec.filter(e => !e).length;
+    /* Read first, then upload only what is not online yet (25 Dec 2026): if the reply to an earlier upload was lost, the entry is
+       already there (same cid) and is not saved a second time. Rows are read in pages of 1,000 (the database's limit per request). */
+    let rows = await getAllRows(), dec = await Promise.all(rows.map(decRow));
+    const live = dec.map((e, i) => e && !rows[i].archived ? Object.assign(e, {_rid:rows[i].id}) : null).filter(Boolean);
+    const same = (a, b) => a.cid ? a.cid === b.cid : !b.cid && a.saved === b.saved && a.by === b.by && (+a.inc || 0) === (+b.inc || 0) && (+a.exp || 0) === (+b.exp || 0) && (a.unit || null) === (b.unit || null);
+    let posted = false;
+    for (const e of ENTRIES.filter(e => !e._rid)) { const hit = live.find(r => same(e, r)); if (hit) { e._rid = hit._rid; continue; }
+      const [row] = await api('POST', 'entries', await encEntry(e)); e._rid = row.id; posted = true; }
+    if (posted) { rows = await getAllRows(); dec = await Promise.all(rows.map(decRow)); }
+    let remote = dec.filter((e, i) => e && !rows[i].archived);
+    /* The same payment saved twice (a retried upload, or two manager devices copying a cash-sheet line at the same moment):
+       keep the first copy and archive the later one, so it is counted once. Only the manager's device tidies this up. */
+    const seen = new Map(), twice = [];
+    for (const e of remote) { const k = e.cid ? 'c:' + e.cid : e.src ? 's:' + e.src : null; if (!k) continue; if (seen.has(k)) twice.push(e); else seen.set(k, e); }
+    if (twice.length) { remote = remote.filter(e => !twice.includes(e));
+      if (ME && ME.role === 'admin') { try { await api('PATCH', 'entries?id=in.(' + twice.map(e => e._rid).join(',') + ')', {archived:true}); } catch (err) { console.error('archive repeats', err); } } }
+    const unreadable = dec.filter((e, i) => !e && !rows[i].archived).length;
     for (const e of dec) if (e && e.src) MIGR.add(e.src);
     ADJ = remote.filter(e => e.kind === 'adj');
-    ENTRIES = remote.filter(e => e.kind !== 'adj').concat(ENTRIES.filter(e => !e._rid));
+    for (const c of remote.filter(e => e.kind === 'copied')) for (const k of c.ids || []) COPIED.add(String(k));
+    store.set('st_copied', [...COPIED]);
+    ENTRIES = remote.filter(e => e.kind !== 'adj' && e.kind !== 'copied').concat(ENTRIES.filter(e => !e._rid));
     SYNC_STATE = unreadable ? 'ok-partial:' + unreadable : 'ok';
   } catch (err) { console.error(err); SYNC_STATE = 'offline'; }
   persist();
@@ -936,7 +965,7 @@ function adminView(v) {
   const c = D.config, cl = c.client || {name:'Qaiwan Mirador'};
   const acts = activityList(), lastBy = n => (acts.find(e => e.by === n || (e.by || '').startsWith(n + ' (')) || {}).at;
   const ago = a => { if (!a) return '—'; const d = String(a).length > 10 ? iqDay(a) : String(a).slice(0, 10), td = todayISO(); return d === td ? t('Today') + (String(a).length > 10 ? ' ' + new Date(a).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-IQ', {hour:'2-digit', minute:'2-digit', timeZone:TZ}) : '') : d; };
-  const pending = READINGS.filter(r => r.status === 'pending').length, open = entries().length, lastCount = COUNTS[COUNTS.length - 1];
+  const pending = READINGS.filter(r => r.status === 'pending').length, open = pending().length, lastCount = COUNTS[COUNTS.length - 1];
   const ver = ((document.querySelector('script[src^="app.js"]') || {}).getAttribute ? document.querySelector('script[src^="app.js"]').getAttribute('src').split('v=')[1] : '') || '—';
   v.append(h(`<div class="head"><div><h1>${t('Admin')}</h1><p>${t('People and logins, system status, prices, special cases and backups.')} <span class="pill">${esc(cl.name)}</span></p></div></div>`));
   // status
@@ -1144,7 +1173,8 @@ function build() {
   for (const s of D.stickers) if (units.has(s.unit)) units.get(s.unit).stickers.push(s);
   const colour = new Map(D.colour.map(c => [c.unit, c]));
   const months = [...new Set(tx.map(t => t.month).filter(Boolean))].sort();
-  const lastM = D.transactions.filter(t => t.sheet !== 'chat').map(t => t.month).filter(Boolean).sort().pop();
+  // fees are collected for the month before: in January, December is due even if the master cash book still ends in November (25 Dec 2026)
+  const lastM = D.transactions.filter(t => t.sheet !== 'chat').map(t => t.month).filter(Boolean).concat([addM(todayISO().slice(0, 7), -1)]).sort().pop();
   const METER_SPAN = {};   // first and last month of the meter sheets, per building
   for (const b of D.meter) { const k = b.unit[0], x = METER_SPAN[k] || (METER_SPAN[k] = [b.month, b.month]); if (b.month < x[0]) x[0] = b.month; if (b.month > x[1]) x[1] = b.month; }
   const dueThrough = S.dueThrough && S.dueThrough <= addM(todayISO().slice(0,7), 1) ? S.dueThrough : lastM;
@@ -1307,7 +1337,23 @@ function build() {
     // a cash book line with no amount never marks a bill paid; it is only flagged (B1804 #222, Rawezh, 5 Dec 2026)
     for (const z of etx) if (!(+z.inc > 0) && ((z.months || []).length || z.allMonths)) u.issues.push({kind:'Not in the cash book', bad:true, text:t('Cash book line #{id} ({d}) names electricity months but has no amount, so they are not counted as paid.', {id:z.id, d:z.date || '?'})});
     u.credits = [];
-    for (const t of etx.filter(x => +x.inc > 0)) for (const m of (t.months || [])) if (el[m]) { el[m].status = 'paid'; el[m].by.push(t.id); }
+    // months ticked on a receipt: paid in full only if the money covers them (Rawezh, 25 Dec 2026: show a part payment, the team may
+    // record the rest as a discount). Receipts listed in cfg.elecPartKeep are kept as before until Rawezh checks them.
+    for (const z of etx.filter(x => +x.inc > 0)) {
+      const ms = (z.months || []).filter(m => el[m] && el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y));
+      for (const m of (z.months || [])) if (el[m] && !ms.includes(m)) el[m].by.push(z.id);
+      if (!ms.length) continue;
+      const need = ms.reduce((a, m) => a + el[m].exp, 0), short = need - (+z.inc) - (+z.writeOff || 0);
+      if (short <= WRITE_OFF_MAX || (cfg.elecPartKeep || []).includes(u.id + ':' + z.receipt)) {
+        for (const m of ms) { el[m].status = 'paid'; el[m].by.push(z.id); }
+        if (short > WRITE_OFF_MAX) u.issues.push({kind:'To check: paid less than the bills', text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the bills come to {y}. Counted as paid until the manager checks it ({z} IQD less).', {r:z.receipt || z.id, d:z.date || '?', x:fmt(z.inc), m:ms.map(mShort).join('+'), y:fmt(need), z:fmt(short)})});
+        continue;
+      }
+      let left = +z.inc + (+z.writeOff || 0);
+      for (const m of ms) { const x = el[m], use = Math.min(left, x.exp); left -= use; x.by.push(z.id);
+        if (use >= x.exp) x.status = 'paid'; else { if (use > 0) { x.was = x.exp; x.exp -= use; x.part = (x.part || 0) + use; } } }
+      u.issues.push({kind:'Part paid', bad:true, text:t('Receipt {r} ({d}): paid {x} IQD for {m}; the bills come to {y}. {z} IQD is still owed. If the team agreed a discount, record it with "Forgive a month" below.', {r:z.receipt || z.id, d:z.date || '?', x:fmt(z.inc), m:ms.map(mShort).join('+'), y:fmt(need), z:fmt(short)})});
+    }
     for (const z of etx.filter(x => +x.inc > 0 && (x.months || []).length && x.months.every(m => el[m]))) {
       const extra = +z.inc - z.months.reduce((a, m) => a + (el[m].was || el[m].exp), 0);
       if (extra > OVER_IGNORE) u.credits.push({amt:extra, date:z.date, r:z.receipt || z.id, what:t('Electricity') + ' ' + z.months.map(mShort).join('+')});
@@ -1810,7 +1856,7 @@ function start(data) {
   syncNow(); loadReadings(); loadCounts();
 }
 function updateBadges() {
-  const n = entries().length, b = $('#pendingBadge');
+  const n = pending().length, b = $('#pendingBadge');
   b.hidden = !n; b.textContent = n;
   const rb = $('#readBadge'), rn = READINGS.filter(r => r.status === 'pending').length; if (rb) { rb.hidden = !rn; rb.textContent = rn; }
   if (M) { const ib = $('#issuesBadge'); ib.hidden = !M.issueCount; ib.textContent = M.issueCount > 999 ? '999+' : M.issueCount; }
@@ -1880,8 +1926,8 @@ function dashboard(v) {
   const g = h(`<div class="grid cols-2">
     <div class="card"><div class="card-head"><h2>Income and expenses by month</h2></div><div class="chart-box"><canvas id="c1" role="img" aria-label="Income and expenses by month"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>Service fees owed by month</h2></div><p class="note">Unpaid apartment-months at the table fee after discounts. Click a bar to see who owes.</p><div class="chart-box" style="height:232px"><canvas id="c2" role="img" aria-label="Unpaid service fees by month and building"></canvas></div></div>
-    <div class="card"><div class="card-head"><h2>Income by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort('2026-11') : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c3" role="img" aria-label="Income by category"></canvas></div></div>
-    <div class="card"><div class="card-head"><h2>Expenses by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort('2026-11') : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c4" role="img" aria-label="Expenses by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Income by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort(M.lastM) : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c3" role="img" aria-label="Income by category"></canvas></div></div>
+    <div class="card"><div class="card-head"><h2>Expenses by category</h2><span class="faint small">${S.period === 'all' ? mShort('2026-07') + '–' + mShort(M.lastM) : mLabel(S.period)}</span></div><div class="chart-box tall"><canvas id="c4" role="img" aria-label="Expenses by category"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>LPG gas sales</h2></div><p class="note">Income from LPG and gas cards in the cash book.</p><div class="chart-box" style="height:220px"><canvas id="c5" role="img" aria-label="LPG income by month"></canvas></div></div>
     <div class="card"><div class="card-head"><h2>Electricity used (kWh billed)</h2></div><p class="note">From meter readings. Building C readings start in October. Flagged readings are left out.</p><div class="chart-box" style="height:220px"><canvas id="c6" role="img" aria-label="Electricity kWh billed by month and building"></canvas></div></div>
   </div>`);
@@ -1919,7 +1965,7 @@ function dashboard(v) {
         <a class="msg warn" href="#/issues">${t('{n} meter bills held back (meter changed, missing or duplicate readings)', {n:D.meter.filter(b => !b.billable).length})}</a>
         <a class="msg warn" href="#/issues">${t('{n} Building B apartments where the old colour sheet and the cash book disagree', {n:D.colour.filter(c => c.check).length})}</a>
         <a class="msg info" href="#/issues">${t('{n} items on the missing-data checklist', {n:D.missing.filter(m => m.priority !== 'Info').length})}</a>
-        ${entries().length ? `<a class="msg info" href="#/entry">${t('{n} new entries are not yet copied into the cash book', {n:entries().length})}</a>` : ''}
+        ${pending().length ? `<a class="msg info" href="#/entry">${t('{n} new entries are not yet copied into the cash book', {n:pending().length})}</a>` : ''}
       </div></div>
   </div>`));
   $$('tr[data-u]', v).forEach(tr => tr.onclick = () => location.hash = '#/unit/' + tr.dataset.u);
@@ -2032,9 +2078,9 @@ function unitView(v, id) {
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
     const opts = sm.filter(m => u.svc[m] && u.svc[m].status === 'due').map(m => ({k:'svc:' + m, what:'svc', m, x:u.svc[m]}))
-      .concat(em.filter(m => u.el[m] && u.el[m].status === 'due' && u.el[m].est).map(m => ({k:'el:' + m, what:'el', m, x:u.el[m]})));
+      .concat(em.filter(m => u.el[m] && u.el[m].status === 'due' && (u.el[m].est || u.el[m].part)).map(m => ({k:'el:' + m, what:'el', m, x:u.el[m]})));
     const mine = ADJ.filter(a => a.unit === u.id);
-    const kindTxt = w => w === 'el' ? t('Electricity (estimate)') : t('Service fee');
+    const kindTxt = (w, m) => w === 'el' ? (m && u.el[m] && u.el[m].part && !u.el[m].est ? t('Electricity (rest after a part payment)') : t('Electricity (estimate)')) : t('Service fee');
     // gas card evidence for a month: did anyone refill gas then? (Rawezh, 16 Dec 2026: the team checks the gas card when someone says they were not living there)
     const gasIn = m => { const z = (u.gasRech || []).filter(r => r.d.slice(0, 7) === m && r.m3 > 0), c = u.tx.filter(x => x.cat === 'LPG gas & gas card' && (x.date || '').slice(0, 7) === m && +x.inc > 0);
       const opened = (u.gas || []).map(g => g.opened).filter(Boolean).sort()[0];
@@ -2048,7 +2094,7 @@ function unitView(v, id) {
       v.append(h(`<div class="card" style="margin-top:14px"><h2>${t('Forgive a month')}</h2>
         ${mine.map((a, i) => `<div class="issue"><b>${kindTxt(a.what)} · ${mLabel(a.month)}</b>: ${a.charge ? t('{n} days charged ({x} IQD)', {n:a.days, x:fmt(a.charge)}) : t('forgiven')} · ${esc(a.why)} · <span class="faint small">${esc(a.by)}, ${esc(atTxt(a.at))}</span> <button class="btn ghost sm" data-undo="${i}" type="button">${t('Undo')}</button></div>`).join('')}
         ${opts.length ? `<form id="fgf" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
-          <label class="small">${t('Month')}<select id="fgM">${opts.map(o => `<option value="${o.k}">${kindTxt(o.what)} · ${mLabel(o.m)} · ${fmt(o.x.exp)}</option>`).join('')}</select></label>
+          <label class="small">${t('Month')}<select id="fgM">${opts.map(o => `<option value="${o.k}">${kindTxt(o.what, o.m)} · ${mLabel(o.m)} · ${fmt(o.x.exp)}</option>`).join('')}</select></label>
           <label class="small">${t('Decision')}<select id="fgK"><option value="all">${t('Forgive the whole month')}</option><option value="days">${t('Charge only the days left')}</option></select></label>
           <label class="small" id="fgDL" hidden>${t('Days to charge')}<input type="number" id="fgD" min="1" max="30" style="width:80px"></label>
           <label class="small" style="flex:1;min-width:200px">${t('Reason')}<input id="fgW" autocomplete="off"></label>
@@ -2279,6 +2325,7 @@ function entry(v, preUnit) {
       if (amt > exp && amt - exp <= OVER_IGNORE) out.push(['info', t('{x} IQD more than the fee table. This small amount is ignored.', {x:fmt(amt - exp)})]);
       else if (amt > exp) out.push(['warn', t('{x} IQD more than the fee table. It will be kept as a credit for this apartment.', {x:fmt(amt - exp)})]);
       else if (amt < exp && exp - amt <= WRITE_OFF_MAX) out.push(['info', t('{x} IQD short. This small remainder is written off (not counted as debt) and shown on the apartment page.', {x:fmt(exp - amt)}), 'wo']);
+      else if (amt < exp && cat === 'Electricity') out.push(['warn', t('{x} IQD less than the bills. The rest stays owed (part payment). If the team gave a discount, record it on the apartment page with "Forgive a month".', {x:fmt(exp - amt)})]);
       else if (amt < exp) out.push(['warn', t('Lower than the table by {x} IQD. That is fine for a discount or part month: write the reason in the note.', {x:fmt(exp - amt)})]);
       else out.push(['good', t('Matches the fee table.')]);
     }
@@ -2318,7 +2365,7 @@ function entry(v, preUnit) {
     const all = entries();
     all.push({date:f('fDate').value, cat:r.cat, dir, inc:dir === 'In' ? r.amt : 0, exp:dir === 'Out' ? r.amt : 0, unit:r.u ? r.u.id : r.bz ? null : (r.uid || null), biz:r.bz ? r.bz.key : null, bizSheets:r.bz && !f('bizField').hidden ? bizSel() : null,
       months:f('monField').hidden ? [] : r.ms, desc:f('fDesc').value.trim() || r.cat, note:[f('fNote').value.trim(), f('fPay').value !== 'Cash' ? 'paid by ' + f('fPay').value : ''].filter(Boolean).join(' · ') || null, usd:f('fPay').value === 'USD' ? +String(f('fUsd').value).replace(',', '.') || null : null,
-      item:f('itemField').hidden ? null : (f('fItem').value || null), qty:f('qtyField').hidden ? null : +String(f('fQty').value).replace(',', '.') || null, receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString()});
+      item:f('itemField').hidden ? null : (f('fItem').value || null), qty:f('qtyField').hidden ? null : +String(f('fQty').value).replace(',', '.') || null, receipt:recNo || null, writeOff:r.writeOff || null, party:f('fWho').value.trim() || null, warn:serious.join(' ') || null, by:ME ? ME.name : null, saved:new Date().toISOString(), cid:crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)});
     const saved = all[all.length - 1];
     saveEntries(all); build(); updateBadges(); f('ef').reset(); drawPend();
     setTimeout(() => {
@@ -2327,14 +2374,19 @@ function entry(v, preUnit) {
     }, 30);
   });
   function drawPend() {
-    const all = entries();
+    const all = pending();
     f('pend').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Apt</th><th>Description</th><th>By</th><th class="n">In</th><th class="n">Out</th><th></th></tr></thead><tbody>
       ${all.map((e, i) => `<tr class="${e.inc ? 'row-in' : 'row-out'}"><td style="white-space:nowrap">${e.inc ? '<span class="dir-dot in">↓</span>' : '<span class="dir-dot out">↑</span>'} ${e.date}</td><td>${e.unit || ''}</td><td class="wrap rtl">${descCell(e.desc)}${e.note ? `<br><span class="faint small">${esc(/^(Sent in chat|لە چات نێردرا|أُرسل في المحادثة)$/.test(e.note) ? t('Recorded by the manager') : e.note)}</span>` : ''}${e.warn ? `<br><span class="flag">${esc(e.warn)}</span>` : ''}</td><td><span class="pill info">${esc(e.by || '?')}</span></td><td class="n">${e.inc ? fmt(e.inc) : ''}</td><td class="n">${e.exp ? fmt(e.exp) : ''}</td><td style="white-space:nowrap"><button class="btn ghost sm" data-print="${i}" type="button" title="${t('Print receipt')}" aria-label="${t('Print receipt')}">🖨</button>${ME && (ME.role === 'admin' || ME.name === e.by) ? `<button class="btn ghost sm danger" data-del="${i}" aria-label="Delete entry">✕</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="4">${t('{n} entries', {n:all.length})}</td><td class="n">${fmt(all.reduce((a, e) => a + e.inc, 0))}</td><td class="n">${fmt(all.reduce((a, e) => a + e.exp, 0))}</td><td></td></tr></tfoot></table>` : '<div class="empty">Nothing saved yet.</div>';
-    $$('[data-print]', v).forEach(b => b.onclick = () => printInvoice(entries()[+b.dataset.print]));
-    $$('[data-del]', v).forEach(b => b.onclick = () => { const a = entries(); a.splice(+b.dataset.del, 1); saveEntries(a); build(); drawPend(); });
+    // act on the exact entry that was drawn, not its row position: the list can change under the user after a sync (25 Dec 2026)
+    $$('[data-print]', v).forEach(b => b.onclick = () => { const e = all[+b.dataset.print]; if (e && ENTRIES.includes(e)) printInvoice(e); else drawPend(); });
+    $$('[data-del]', v).forEach(b => b.onclick = () => { const e = all[+b.dataset.del];
+      if (!e || !ENTRIES.includes(e)) { drawPend(); return; }
+      if (ME.role !== 'admin' && e.by && e.by !== ME.name) { alert(t('Only {u} or the manager can delete this entry.', {u:e.by})); return; }
+      if (!confirm(t('Delete this entry? {d} · {u} · {x} IQD · receipt {r}', {d:e.date, u:e.unit || '', x:fmt(e.inc || e.exp), r:e.receipt || '-'}))) return;
+      saveEntries(ENTRIES.filter(x => x !== e)); build(); drawPend(); });
   }
-  f('exBtn').onclick = () => { const all = entries(); if (!all.length) return toast('Nothing to download.');
+  f('exBtn').onclick = () => { const all = pending(); if (!all.length) return toast('Nothing to download.');
     xlsx(all.map((e, i) => ({'ORD#':i + 1, Item:e.desc, Date:e.date, 'Inv#':e.receipt, 'Apt#':e.unit, Category:e.cat, Months:(e.months || []).map(m => m === 'old' ? 'old' : +m.slice(5)).join(','), 'Cash in':e.inc || null, 'Cash out':e.exp || null, Note:e.note, Warning:e.warn, By:e.by})), `entries-${todayISO()}.xlsx`, 'Entries'); };
   f('imFile').onchange = async e => {
     const file = e.target.files[0]; if (!file || !window.XLSX) return;
@@ -2342,13 +2394,18 @@ function entry(v, preUnit) {
       const wb = XLSX.read(await file.arrayBuffer()); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
       const have = new Set(entries().map(x => [x.date, x.unit, x.inc, x.exp, x.desc].join('|')));
       const add = rows.filter(r => r.Date && r.Item).map(r => ({date:String(r.Date).slice(0,10), cat:r.Category || 'Other (check)', dir:r['Cash out'] ? 'Out' : 'In', inc:+r['Cash in'] || 0, exp:+r['Cash out'] || 0,
-        unit:r['Apt#'] || null, months:String(r.Months || '').split(',').filter(Boolean).map(m => `2026-${String(+m).padStart(2,'0')}`), desc:r.Item, note:r.Note || null, receipt:r['Inv#'] ? String(r['Inv#']) : null, warn:r.Warning || null, by:r.By || (ME && ME.name), saved:new Date().toISOString()}))
+        unit:r['Apt#'] || null, months:String(r.Months || '').split(',').filter(Boolean).map(m => m === 'old' ? 'old' : nearYM(+m, String(r.Date).slice(0,10))), desc:r.Item, note:r.Note || null, receipt:r['Inv#'] ? String(r['Inv#']) : null, warn:r.Warning || null, by:r.By || (ME && ME.name), saved:new Date().toISOString()}))
         .filter(x => !have.has([x.date, x.unit, x.inc, x.exp, x.desc].join('|')));
       saveEntries(entries().concat(add)); build(); drawPend(); toast(t('Loaded {n} entries', {n:add.length}));
     } catch (err) { console.error(err); toast('Could not read that file. Use one downloaded from this page.'); }
     e.target.value = '';
   };
-  f('clrBtn').onclick = () => { if (!entries().length) return; if (f('clrBtn').dataset.sure) { saveEntries([]); build(); drawPend(); delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; toast('Cleared'); } else { f('clrBtn').dataset.sure = 1; f('clrBtn').textContent = 'Tap again to clear'; setTimeout(() => { delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; }, 3000); } };
+  async function markCopied() {
+    const ids = [...new Set(pending().flatMap(eKeys))]; if (!ids.length) return;
+    if (SYNC && EKEY) await api('POST', 'entries', await encEntry({kind:'copied', ids, by:ME ? ME.name : null, at:new Date().toISOString()}));
+    ids.forEach(k => COPIED.add(k)); store.set('st_copied', [...COPIED]);
+  }
+  f('clrBtn').onclick = async () => { if (!pending().length) return; if (f('clrBtn').dataset.sure) { try { await markCopied(); } catch (err) { console.error(err); toast(t('Could not save. Check the connection and try again.')); return; } updateBadges(); drawPend(); delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; toast('Cleared'); } else { f('clrBtn').dataset.sure = 1; f('clrBtn').textContent = 'Tap again to clear'; setTimeout(() => { delete f('clrBtn').dataset.sure; f('clrBtn').textContent = 'Clear after copying'; }, 3000); } };
   update(); drawPend();
 }
 
