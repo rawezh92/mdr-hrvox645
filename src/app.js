@@ -15,6 +15,7 @@ const t = (k, v) => { let s = (LANG !== 'en' && DICT()[k]) || k; if (v) for (con
 const MNAMES = () => (window.I18N && window.I18N.months[LANG]) || window.I18N.months.en;
 const kd = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);   // Kurdish digits, used for month numbers
 const mLabel = k => !k ? '—' : k === 'old' ? t('Old debt (before June)') : k === 'adj' ? t('Agreed balance adjustment') : LANG === 'ckb' ? `مانگی ${kd(+k.slice(5,7))}ی ${kd(k.slice(0,4))}` : MNAMES()[+k.slice(5,7)-1] + ' ' + k.slice(0,4);
+const mCmp = (a, b) => (a === 'old' ? '0' : a).localeCompare(b === 'old' ? '0' : b);   // old debt (before June) always first (Rawezh, 26 Dec 2026)
 const mShort = k => k === 'old' ? t('Old debt') : k === 'adj' ? t('Adjustment') : LANG === 'ckb' ? 'مانگی ' + kd(+k.slice(5,7)) : LANG === 'en' ? MNAMES()[+k.slice(5,7)-1].slice(0,3) : MNAMES()[+k.slice(5,7)-1];
 const RTL = () => LANG !== 'en';
 /* translate fixed text already in the DOM (headings, labels, buttons, table heads, categories) */
@@ -590,7 +591,7 @@ function countView(v) {
 const waPhone = p => { const d = String(p || '').replace(/\D/g, '').replace(/^(00)?964/, '').replace(/^0/, ''); return /^7\d{9}$/.test(d) ? '964' + d : null; };   // Iraqi mobiles: 7xx xxx xxxx
 function owingList() {
   return M.unitList.filter(u => !u.special || u.special.type !== 'free').map(u => {
-    const sm = u.billable ? u.svcUnpaidMonths.slice().sort() : [], em = u.elecUnpaidMonths.slice().sort();
+    const sm = u.billable ? u.svcUnpaidMonths.slice().sort(mCmp) : [], em = u.elecUnpaidMonths.slice().sort(mCmp);
     const months = new Set([...sm, ...em]);
     return {u, sm, em, n:months.size, svc:u.billable ? Math.max(0, u.svcOwed) : 0, el:Math.max(0, u.elecBal), cr:u.credit || 0};
   }).filter(x => x.n >= 2 && x.svc + x.el - x.cr > 0).sort((a, b) => (b.svc + b.el) - (a.svc + a.el));
@@ -1340,7 +1341,7 @@ function build() {
     // months ticked on a receipt: paid in full only if the money covers them (Rawezh, 25 Dec 2026: show a part payment, the team may
     // record the rest as a discount). Receipts listed in cfg.elecPartKeep are kept as before until Rawezh checks them.
     for (const z of etx.filter(x => +x.inc > 0)) {
-      const ms = (z.months || []).filter(m => el[m] && el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y));
+      const ms = (z.months || []).filter(m => el[m] && el[m].status === 'due').sort(mCmp);
       for (const m of (z.months || [])) if (el[m] && !ms.includes(m)) el[m].by.push(z.id);
       if (!ms.length) continue;
       const need = ms.reduce((a, m) => a + el[m].exp, 0), short = need - (+z.inc) - (+z.writeOff || 0);
@@ -1368,7 +1369,7 @@ function build() {
       if (t.months && t.months.length) continue;
       if (!(+t.inc > 0)) continue;
       if (t.exact) { let left = +t.inc;
-        for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
+        for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort(mCmp)) {
           if (left <= 0) break; const x = el[m], use = Math.min(left, x.exp); left -= use; x.by.push(t.id);
           if (use === x.exp) x.status = 'paid'; else { x.was = x.exp; x.exp -= use; x.cr = use; } }
         if (left > OVER_IGNORE) u.credits.push({amt:left, date:t.date, r:t.receipt || t.id, what:tr('Electricity'), why:xWhy || null});
@@ -1391,7 +1392,7 @@ function build() {
     if (eo) for (const m of eo.paid || []) if (el[m]) { const x = el[m]; if (x.was) x.exp = x.was; x.part = 0; x.status = 'told'; }
     if (sw && !sw.svcOnly) for (const m of Object.keys(el)) if ((m === 'old' || m < sw.before) && el[m].status === 'due') delete el[m];
     if (ec) { let left = ec.amount;   // oldest unpaid bills first; the last one may be covered only in part
-      for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort((x, y) => (x === 'old' ? '0' : x).localeCompare(y === 'old' ? '0' : y))) {
+      for (const m of Object.keys(el).filter(m => el[m].status === 'due').sort(mCmp)) {
         if (left <= 0) break;
         const x = el[m], use = Math.min(left, x.exp); left -= use;
         if (use === x.exp) x.status = 'credit'; else { x.was = x.exp; x.exp -= use; x.cr = use; }
@@ -1425,7 +1426,7 @@ function build() {
     }
     u.elecBilled = Object.values(el).reduce((a, x) => a + (x.was || x.exp), 0);
     u.elecPaid = etx.reduce((a, t) => a + (t.inc || 0), 0);
-    u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due');
+    u.elecUnpaidMonths = Object.keys(el).filter(m => el[m].status === 'due').sort(mCmp);
     u.elecBal = u.elecUnpaidMonths.reduce((a, m) => a + el[m].exp, 0);
     u.writeOffs = u.tx.filter(t => t.writeOff > 0);
     if (ec) { const left = u.svcOwed + u.elecBal, gap = ec.target != null ? ec.target - left : 0;
@@ -1550,7 +1551,7 @@ async function makeShare(u) {
   const disc = D.config.discounts;
   const st = {v:1, unit:u.id, resident:u.resident, asof:todayISO(), through:M.dueThrough, fee:u.fee, size:u.size, special:u.special, vip:u.vip, by:ME && ME.name,
     svc:u.svcDue.map(m => [m, u.svc[m].exp, u.svc[m].status === 'due' ? 0 : 1, discOf(u.building, m)]),
-    el:Object.keys(u.el).sort().map(m => [m, u.el[m].exp, u.el[m].kwh, u.el[m].status === 'due' ? 0 : 1]),
+    el:Object.keys(u.el).sort(mCmp).map(m => [m, u.el[m].exp, u.el[m].kwh, u.el[m].status === 'due' ? 0 : 1]),
     svcOwed:u.svcOwed, elOwed:u.elecBal};
   return putShare(st);
 }
@@ -1643,7 +1644,7 @@ async function statementView(code) {
     if (st.kind === 'dash') return drawDash(box, st);
     if (st.kind === 'month') { drawMonth(box, st); box.querySelector('.mrep-h').append(h(`<select class="lang-pick no-print" aria-label="Language"><option value="en">English</option><option value="ckb">کوردی</option><option value="ar">العربية</option></select>`)); box.append(h(`<p class="no-print" style="text-align:center"><button class="btn sm" onclick="print()">🖨 ${t('Print')}</button></p>`)); applyLang(); return; }
     const total = st.svcOwed + st.elOwed;
-    const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort();
+    const months = [...new Set([...st.svc.map(x => x[0]), ...st.el.map(x => x[0])])].sort(mCmp);
     const S1 = Object.fromEntries(st.svc.map(x => [x[0], x])), E1 = Object.fromEntries(st.el.map(x => [x[0], x]));
     const cell = (x, sub) => !x ? '<td class="faint">—</td>' : `<td class="n"><b style="color:${x[x.length === 4 && sub === 'svc' ? 2 : 3] ? 'var(--good-text)' : 'var(--bad-text)'}">${fmt(x[1])}</b><br><span class="small faint">${(sub === 'svc' ? x[2] : x[3]) ? t('paid') : t('owed')}${sub === 'svc' && x[3] ? ' · ' + t('discount {p}', {p:'<bdi>' + pct(x[3]) + '</bdi>'}) : ''}${sub === 'el' && x[2] ? ' · ' + fmt(x[2]) + ' ' + t('kWh') : ''}</span></td>`;
     box.innerHTML = `<div class="st-head"><div class="brand"><span class="logo" aria-hidden="true"></span><div><b>${t('Service Time')}</b><small>${t('Qaiwan Mirador')}</small></div><span class="qm-logo" aria-hidden="true"></span></div>
@@ -2074,7 +2075,7 @@ function unitView(v, id) {
       const cls = x.status === 'due' ? 'due' : x.status === 'na' || x.status === 'check' || x.status === 'waived' || x.status === 'moved' || x.status === 'forgiven' ? 'na' : 'paid';
       const lab = t({due:'owed', inferred:'paid · month assumed', sheet:'paid · per old sheet', na:'paid, before start', paid:'paid', check:'not marked · to check', waived:'not charged', moved:'not owed · money moved to electricity', credit:'paid · with moved money', told:'paid · per manager', forgiven:'forgiven'}[x.status]) + (x.was && x.days ? ' · ' + t('{n} days only (was {x})', {n:x.days, x:fmt(x.was)}) : '') + (x.nobill ? ' · ' + t('no meter bill on file') : '') + (x.part ? ' · ' + t('{x} paid so far', {x:fmt(x.part)}) : '') + (x.cr ? ' · ' + t('{x} paid with moved money', {x:fmt(x.cr)}) : '');
       return `<div class="mon ${cls}" ${x.status === 'inferred' || x.status === 'sheet' ? 'style="border-style:dashed"' : ''}><b>${mLabel(m)}</b><span>${fmt(x.exp)}</span><i>${lab}${x.est ? ' · ' + t('estimated') + (x.model ? ' (' + t(x.how === 'own' ? '{k} kWh by its own use and season' : '{k} kWh by size and season', {k:fmt(x.kwh)}) + ')' + (x.late ? ' · ' + t('meter installed late') : '') : '') : ''}${x.by.length > 1 ? ' · ' + t('twice?') : ''}</i></div>`; }).join('')}</div></div>`;
-  const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(), em = Object.keys(u.el).sort();
+  const sm = [...new Set([...u.svcDue, ...Object.keys(u.svc)])].sort(mCmp), em = Object.keys(u.el).sort(mCmp);
   if (sm.length || em.length) v.append(h(`<p class="legend" style="margin-top:14px"><span><i style="background:var(--good)"></i>Paid in cash book</span><span><i style="background:var(--good);opacity:.5"></i>Dashed: paid per the old colour sheet or service list, or month not written on the receipt</span><span><i style="background:var(--bad)"></i>Owed</span></p><div class="grid cols-2">${sm.length ? grid(t('Service fee by month'), u.svc, sm) : ''}${em.length ? grid(t('Electricity by month'), u.el, em) : ''}</div>`));
   if (ME && ME.role === 'admin' && SYNC) {   // forgive a month, or charge only the days left (Rawezh, 16 Dec 2026)
     const opts = sm.filter(m => u.svc[m] && u.svc[m].status === 'due').map(m => ({k:'svc:' + m, what:'svc', m, x:u.svc[m]}))
